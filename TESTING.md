@@ -1,33 +1,62 @@
 # Testing
 
-## Backend (`server/tests/`)
+Everything can be run with one command, locally or on GitHub:
 
 ```bash
-cd server
-npm test
+npm install && (cd server && npm install)
+npx playwright install chromium     # once, for the browser tests
+npm run test:all                    # lint + backend + frontend + browser tests
 ```
 
-The test files set `NODE_ENV=test` themselves, so no extra setup is needed on Windows, macOS or Linux.
-Each file runs in its own process against a fresh **in-memory** SQLite database, using
-**supertest** and Node's built-in test runner.
+On GitHub the same suite runs on every push and pull request, every Monday, and whenever you press
+**Actions → Tests → Run workflow**. The browser-test report (with screenshots of every page in English
+and Arabic, desktop and mobile) is attached to each run as `playwright-report`.
 
-| File | What it covers |
+| Command | What it runs |
 |---|---|
-| `api.test.js` | CRUD behaviour of every endpoint (todos, devices, device types, ...). Runs as an admin via `TEST_AUTO_LOGIN=1`, which only works when `NODE_ENV=test`. |
-| `roles.test.js` | What each role (admin, provider, user, viewer) can and cannot do, location filtering, cross-location access. Logs in with the demo users. |
-| `security.test.js` | Regression tests for the security hardening: bcrypt hashing and legacy-hash upgrade, weak-password rejection, session fixation, deleted/demoted users losing access, cross-location decommission approval, bulk-import place injection, atomic decommissioning, error-detail leaks, CORS and security headers. |
+| `npm run lint` | ESLint on the app code, no warnings allowed |
+| `npm run test:backend` | API, roles, security, floor maps and CSP tests (Node test runner + supertest, in-memory SQLite) |
+| `npm run test:frontend` | React tests with a mocked API, plus the language checks |
+| `npm run test:e2e` | Builds the app and runs the browser tests (Playwright) against a fresh database |
+| `npm run audit` | `npm audit` of production dependencies (high and critical) |
 
-## Frontend (`src/App.test.js`)
+## Security
 
-```bash
-npm test -- --watchAll=false
-```
+- **Backend** (`server/tests/security.test.js`, `maps.test.js`, `headers.test.js`, `roles.test.js`):
+  bcrypt hashing and legacy-hash upgrade, weak passwords, session fixation, deleted/demoted users losing
+  access, cross-location access for every role, bulk-import place injection, error-detail leaks, CORS,
+  security headers and CSP; floor maps: image type checked by content (not name), size limit, random
+  file names, drawings only served to users with access (other locations get 404), per-map grants,
+  viewers can never edit, devices cannot be pulled in from another location, link and inventory rules.
+- **Browser** (`e2e/security.spec.js`): unauthenticated API calls are refused, security headers and no
+  `X-Powered-By`, HttpOnly + SameSite session cookie, generic login error, login rate limit, CORS for
+  foreign origins, fake image upload refused, user text rendered as text (XSS), viewers read-only.
+- **Dependencies**: `npm run audit` (also a CI job) checks the packages shipped to users and the
+  server. Build-only tooling (react-scripts) is a dev dependency and is not part of the shipped app.
 
-Uses React Testing Library and Jest with a mocked `fetch`: loading and error states, adding, moving
-and deleting todos, and the main layout.
+## Design
 
-## Everything
+`e2e/design.spec.js`, for every tab, in English and Arabic, on desktop (1440px) and mobile (Pixel 7):
 
-```bash
-npm run test:all
-```
+- accessibility with axe-core (WCAG 2 A/AA: contrast, labels, names, nesting...), no serious/critical issues;
+- no horizontal scrolling (catches RTL and mobile layout bugs);
+- every button at least 24×24 px (WCAG 2.2 target size);
+- no JavaScript errors in the console;
+- a full-page screenshot attached to the report for visual review.
+
+## Language
+
+- `src/i18n/i18n.test.js`: English and Arabic have exactly the same keys, no empty values, the same
+  `{placeholders}`, Arabic values really are Arabic, every `t('key')` used in the code exists, and no
+  component contains hard-coded English text.
+- `e2e/language.spec.js`: switching to Arabic sets `dir="rtl"` and `lang="ar"` and is remembered;
+  no tab shows English words or raw translation keys in Arabic, and no Arabic appears in English.
+- `src/App.test.js` and `FloorMaps.test.js`: the app and the floor maps render in Arabic.
+
+## Floor maps
+
+- `server/tests/maps.test.js`: upload, visibility, access grants, bulk moves, moves between maps,
+  specs / links / internet source validation, components, clean-up on delete.
+- `e2e/floor-maps.spec.js`: the full workflow in a real browser — add a map, place devices, link a
+  printer to the nearest PC, set specs and internet source, install and remove a component, box-select
+  and drag several devices, undo, and download Excel, PDF and Word (also checked in Arabic).

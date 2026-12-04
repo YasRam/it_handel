@@ -77,17 +77,20 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
     const isExpanded = expandedIds.has(device.id);
     return (
       <div className={`device-card ${isExpanded ? 'device-card-expanded' : ''}`}>
-        <button
-          type="button"
-          className="device-card-header device-card-toggle"
-          onClick={() => toggleExpanded(device.id)}
-          aria-expanded={isExpanded}
-          aria-label={isExpanded ? t('devices.collapse') : t('devices.expand')}
-        >
-          <span className="device-card-type">{typeLabel(t, device.type)}</span>
-          <StatusControl device={device} />
-          <span className="device-card-chevron" aria-hidden>{isExpanded ? '▼' : '▶'}</span>
-        </button>
+        {/* The status control is a sibling of the toggle: interactive controls must not be nested. */}
+        <div className="device-card-header">
+          <button
+            type="button"
+            className="device-card-toggle"
+            onClick={() => toggleExpanded(device.id)}
+            aria-expanded={isExpanded}
+            aria-label={`${typeLabel(t, device.type)} — ${isExpanded ? t('devices.collapse') : t('devices.expand')}`}
+          >
+            <span className="device-card-type">{typeLabel(t, device.type)}</span>
+            <span className="device-card-chevron" aria-hidden>{isExpanded ? '▼' : '▶'}</span>
+          </button>
+          <div className="device-card-status"><StatusControl device={device} /></div>
+        </div>
         <div className="device-card-body">
           <dl className="device-card-details">
             <div><dt>{t('devices.user')}</dt><dd>{device.user || '—'}</dd></div>

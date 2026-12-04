@@ -17,6 +17,10 @@ app.use(helmet({
     directives: {
       // Floor map drawings are fetched with credentials and shown/exported through blob: URLs.
       'img-src': ["'self'", 'data:', 'blob:'],
+      // Web fonts come from Google Fonts only (instead of helmet's default "any https: origin").
+      'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
+      'connect-src': ["'self'", 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'],
     },
   },
 }));

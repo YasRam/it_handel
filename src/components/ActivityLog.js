@@ -95,6 +95,7 @@ function ActivityLog({ onError, isAdmin }) {
                 value={locationFilter}
                 onChange={(e) => setLocationFilter(e.target.value)}
                 className="activity-filter"
+                aria-label={t('filter.byLocation')}
               >
                 <option value="">{t('filter.allLocations')}</option>
                 {locations.map((l) => (
@@ -108,6 +109,7 @@ function ActivityLog({ onError, isAdmin }) {
                 onChange={(e) => setDurationFilter(e.target.value)}
                 className="activity-filter"
                 title={t('activity.durationTitle')}
+                aria-label={t('activity.durationTitle')}
               >
                 <option value="">{t('activity.allTime')}</option>
                 <option value="1">{t('activity.last1')}</option>

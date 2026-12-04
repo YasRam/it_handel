@@ -201,6 +201,7 @@ function App() {
           <button
             type="button"
             className={`tab-btn ${activeTab === 'todos' ? 'active' : ''}`}
+            data-tab="todos"
             onClick={() => setActiveTab('todos')}
           >
             {t('nav.todos')}
@@ -211,6 +212,7 @@ function App() {
           <button
             type="button"
             className={`tab-btn ${activeTab === 'devices' ? 'active' : ''}`}
+            data-tab="devices"
             onClick={() => setActiveTab('devices')}
           >
             {t('nav.devices')}
@@ -218,6 +220,7 @@ function App() {
           <button
             type="button"
             className={`tab-btn ${activeTab === 'maps' ? 'active' : ''}`}
+            data-tab="maps"
             onClick={() => setActiveTab('maps')}
           >
             {t('nav.maps')}
@@ -226,6 +229,7 @@ function App() {
             <button
               type="button"
               className={`tab-btn ${activeTab === 'device-types' ? 'active' : ''}`}
+            data-tab="device-types"
               onClick={() => setActiveTab('device-types')}
             >
               {t('nav.deviceTypes')}
@@ -234,6 +238,7 @@ function App() {
           <button
             type="button"
             className={`tab-btn ${activeTab === 'locations' ? 'active' : ''}`}
+            data-tab="locations"
             onClick={() => setActiveTab('locations')}
           >
             {t('nav.locations')}
@@ -242,6 +247,7 @@ function App() {
             <button
               type="button"
               className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`}
+            data-tab="users"
               onClick={() => setActiveTab('users')}
             >
               {t('nav.users')}
@@ -251,6 +257,7 @@ function App() {
             <button
               type="button"
               className={`tab-btn ${activeTab === 'activity' ? 'active' : ''}`}
+            data-tab="activity"
               onClick={() => setActiveTab('activity')}
             >
               {t('nav.activity')}
@@ -259,6 +266,7 @@ function App() {
           <button
             type="button"
             className={`tab-btn ${activeTab === 'decommissioned' ? 'active' : ''}`}
+            data-tab="decommissioned"
             onClick={() => setActiveTab('decommissioned')}
           >
             {t('nav.decommissioned')}
@@ -267,6 +275,7 @@ function App() {
             <button
               type="button"
               className={`tab-btn ${activeTab === 'pending-requests' ? 'active' : ''}`}
+            data-tab="pending-requests"
               onClick={() => setActiveTab('pending-requests')}
             >
               {t('nav.pending')}

@@ -53,10 +53,12 @@ export function deviceRows({ data, names, t }) {
 }
 
 export async function exportExcel({ data, names, t, lang }) {
-  const XLSX = await import('xlsx');
-  const wb = XLSX.utils.book_new();
+  const { default: writeExcelFile } = await import('write-excel-file/browser');
+  const toSheet = (objects) => {
+    const headers = Object.keys(objects[0] || {});
+    return [headers, ...objects.map((o) => headers.map((h) => (o[h] === '' || o[h] == null ? null : o[h])))];
+  };
   const rows = deviceRows({ data, names, t });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), t('maps.sheet.devices').slice(0, 31));
   const comps = data.components.map((c) => ({
     [t('maps.componentName')]: c.name,
     [t('maps.componentKind')]: t(`component.${c.kind}`),
@@ -64,9 +66,11 @@ export async function exportExcel({ data, names, t, lang }) {
     [t('maps.serial')]: c.serial_number || '',
     [t('maps.col.installedOn')]: c.device_id ? (names[c.device_id] || `#${c.device_id}`) : t('maps.inStock'),
   }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(comps), t('maps.sheet.components').slice(0, 31));
-  if (lang === 'ar') wb.Workbook = { Views: [{ RTL: true }] };
-  XLSX.writeFile(wb, `${safeName(data.map.name)}-${stamp()}.xlsx`);
+  const rightToLeft = lang === 'ar';
+  await writeExcelFile([
+    { data: rows.length ? toSheet(rows) : [[t('maps.noDevices')]], sheet: t('maps.sheet.devices').slice(0, 31), rightToLeft },
+    { data: comps.length ? toSheet(comps) : [[t('maps.inventoryEmpty')]], sheet: t('maps.sheet.components').slice(0, 31), rightToLeft },
+  ]).toFile(`${safeName(data.map.name)}-${stamp()}.xlsx`);
 }
 
 const loadImage = (src) => new Promise((resolve, reject) => {

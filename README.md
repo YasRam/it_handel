@@ -7,6 +7,7 @@ decommissioning workflow.
 - **Task board**: Task / In Progress / Done columns with drag-and-drop. Users can also send *requests* to the IT team.
 - **Decommissioning**: users request it, providers/admins approve or reject; approved devices move to the
   decommissioned list.
+- **Arabic and English** interface (right-to-left in Arabic), switchable from the header.
 - **Excel import/export** of devices, and an **activity log** for admins.
 - **Floor maps**: upload the drawing of a place and pin its devices on it with icons. Devices are
   *main* (PC, laptop, server: specifications + detachable components), *dependent* (printers, scanners,
@@ -103,7 +104,7 @@ To change the schema, append a new function to the `migrations` array.
 
 ## Tech stack
 
-- **Frontend:** React, @dnd-kit, xlsx
+- **Frontend:** React, @dnd-kit, read-excel-file / write-excel-file, jsPDF + html2canvas (PDF), docx (Word)
 - **Backend:** Express, express-session, bcryptjs, helmet, express-rate-limit
 - **Database:** SQLite (better-sqlite3), default file `server/todos.db` (not committed)
 
