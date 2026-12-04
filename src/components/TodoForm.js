@@ -1,6 +1,8 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 
 function TodoForm({ value, onChange, onSubmit, locations = [], selectedLocationId, onLocationChange, taskType, onTaskTypeChange, isAdmin, isProvider }) {
+  const { t } = useI18n();
   return (
     <form onSubmit={onSubmit} className="todo-form">
       {!isAdmin && !isProvider && (
@@ -8,10 +10,10 @@ function TodoForm({ value, onChange, onSubmit, locations = [], selectedLocationI
           value={taskType || 'user'}
           onChange={(e) => onTaskTypeChange?.(e.target.value)}
           className="todo-type-select"
-          aria-label="Task type"
+          aria-label={t('todo.taskType')}
         >
-          <option value="user">My task (location)</option>
-          <option value="request">Request to manager</option>
+          <option value="user">{t('todo.myTask')}</option>
+          <option value="request">{t('todo.request')}</option>
         </select>
       )}
       {(isAdmin || isProvider) && locations.length > 0 && (
@@ -19,9 +21,9 @@ function TodoForm({ value, onChange, onSubmit, locations = [], selectedLocationI
           value={selectedLocationId || ''}
           onChange={(e) => onLocationChange?.(e.target.value || null)}
           className="todo-location-select"
-          aria-label="Location for todo"
+          aria-label={t('todo.locationFor')}
         >
-          <option value="">Select location</option>
+          <option value="">{t('common.selectLocation')}</option>
           {locations.map((l) => (
             <option key={l.id} value={l.id}>{l.name}</option>
           ))}
@@ -31,11 +33,11 @@ function TodoForm({ value, onChange, onSubmit, locations = [], selectedLocationI
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="What needs to be done?"
-        aria-label="New todo"
+        placeholder={t('todo.placeholder')}
+        aria-label={t('todo.new')}
       />
       <button type="submit" className="add-btn">
-        Add
+        {t('common.add')}
       </button>
     </form>
   );

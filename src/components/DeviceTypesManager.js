@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchDeviceTypes, createDeviceType, updateDeviceType, deleteDeviceType } from '../api/deviceTypeApi';
+import { useI18n, typeLabel } from '../i18n';
 
 function DeviceTypesManager({ onError, onTypesChange }) {
   const [types, setTypes] = useState([]);
@@ -9,6 +10,7 @@ function DeviceTypesManager({ onError, onTypesChange }) {
   const [localError, setLocalError] = useState(null);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { t } = useI18n();
 
   const loadTypes = useCallback(async () => {
     try {
@@ -17,13 +19,13 @@ function DeviceTypesManager({ onError, onTypesChange }) {
       setTypes(data);
       onTypesChange?.(data);
     } catch (err) {
-      const msg = err.message || 'Failed to load device types';
+      const msg = err.message || t('types.loadFailed');
       setLocalError(msg);
       onError?.(msg);
     } finally {
       setLoading(false);
     }
-  }, [onError, onTypesChange]);
+  }, [onError, onTypesChange, t]);
 
   useEffect(() => {
     loadTypes();
@@ -33,9 +35,9 @@ function DeviceTypesManager({ onError, onTypesChange }) {
     e.preventDefault();
     const trimmed = newType.trim().toLowerCase();
     if (!trimmed || adding) return;
-    const existing = types.some((t) => t.name === trimmed);
+    const existing = types.some((dt) => dt.name === trimmed);
     if (existing) {
-      setLocalError(`"${trimmed}" already exists`);
+      setLocalError(t('types.exists', { name: trimmed }));
       return;
     }
     try {
@@ -45,7 +47,7 @@ function DeviceTypesManager({ onError, onTypesChange }) {
       setNewType('');
       await loadTypes();
     } catch (err) {
-      const msg = err.message || 'Failed to add device type';
+      const msg = err.message || t('types.addFailed');
       setLocalError(msg);
       onError?.(msg);
     } finally {
@@ -69,9 +71,9 @@ function DeviceTypesManager({ onError, onTypesChange }) {
     e.preventDefault();
     const trimmed = newType.trim().toLowerCase();
     if (!trimmed || !editingType || saving) return;
-    const existing = types.filter((t) => t.id !== editingType.id).some((t) => t.name === trimmed);
+    const existing = types.filter((dt) => dt.id !== editingType.id).some((dt) => dt.name === trimmed);
     if (existing) {
-      setLocalError(`"${trimmed}" already exists`);
+      setLocalError(t('types.exists', { name: trimmed }));
       return;
     }
     try {
@@ -82,7 +84,7 @@ function DeviceTypesManager({ onError, onTypesChange }) {
       setNewType('');
       await loadTypes();
     } catch (err) {
-      const msg = err.message || 'Failed to update device type';
+      const msg = err.message || t('types.updateFailed');
       setLocalError(msg);
       onError?.(msg);
     } finally {
@@ -91,15 +93,15 @@ function DeviceTypesManager({ onError, onTypesChange }) {
   };
 
   const handleDelete = async (id) => {
-    const type = types.find((t) => t.id === id);
-    if (!type || !window.confirm(`Remove "${type.name}"? Devices using this type will need to be updated.`)) return;
+    const type = types.find((dt) => dt.id === id);
+    if (!type || !window.confirm(t('types.confirmRemove', { name: typeLabel(t, type.name) }))) return;
     try {
       setLocalError(null);
       if (editingType?.id === id) handleCancelEdit();
       await deleteDeviceType(id);
       await loadTypes();
     } catch (err) {
-      const msg = err.message || 'Failed to remove device type';
+      const msg = err.message || t('types.removeFailed');
       setLocalError(msg);
       onError?.(msg);
     }
@@ -108,14 +110,14 @@ function DeviceTypesManager({ onError, onTypesChange }) {
   const trimmedInput = newType.trim();
   const isValid = trimmedInput.length > 0;
   const isDuplicate = isValid && (editingType
-    ? types.filter((t) => t.id !== editingType.id).some((t) => t.name === trimmedInput.toLowerCase())
-    : types.some((t) => t.name === trimmedInput.toLowerCase()));
+    ? types.filter((dt) => dt.id !== editingType.id).some((dt) => dt.name === trimmedInput.toLowerCase())
+    : types.some((dt) => dt.name === trimmedInput.toLowerCase()));
 
   if (loading) {
     return (
       <div className="device-types-manager device-types-loading">
         <div className="loading-spinner" />
-        <p className="loading-text">Loading device types...</p>
+        <p className="loading-text">{t('types.loading')}</p>
       </div>
     );
   }
@@ -123,9 +125,9 @@ function DeviceTypesManager({ onError, onTypesChange }) {
   return (
     <div className="device-types-manager">
       <div className="device-types-header">
-        <h3>Device Types</h3>
+        <h3>{t('nav.deviceTypes')}</h3>
         <p className="device-types-subtitle">
-          Manage categories for your devices. Add types like laptop, phone, or projector.
+          {t('types.subtitle')}
         </p>
       </div>
 
@@ -140,8 +142,8 @@ function DeviceTypesManager({ onError, onTypesChange }) {
           type="text"
           value={newType}
           onChange={(e) => setNewType(e.target.value)}
-          placeholder="e.g. laptop, projector, monitor"
-          aria-label={editingType ? 'Edit device type' : 'New device type'}
+          placeholder={t('types.placeholder')}
+          aria-label={editingType ? t('types.edit') : t('types.new')}
           aria-invalid={isDuplicate}
           disabled={adding || saving}
           autoCapitalize="off"
@@ -151,9 +153,9 @@ function DeviceTypesManager({ onError, onTypesChange }) {
           type="submit"
           className="add-btn"
           disabled={!isValid || isDuplicate || adding || saving}
-          aria-label={editingType ? 'Save changes' : 'Add device type'}
+          aria-label={editingType ? t('common.saveChanges') : t('types.add')}
         >
-          {editingType ? (saving ? 'Saving…' : 'Save') : (adding ? 'Adding…' : 'Add Type')}
+          {editingType ? (saving ? t('common.saving') : t('common.save')) : (adding ? t('common.adding') : t('types.addShort'))}
         </button>
         {editingType && (
           <button
@@ -161,56 +163,56 @@ function DeviceTypesManager({ onError, onTypesChange }) {
             className="cancel-btn"
             onClick={handleCancelEdit}
             disabled={saving}
-            aria-label="Cancel edit"
+            aria-label={t('common.cancelEdit')}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
         )}
       </form>
 
       {isDuplicate && (
-        <p className="device-type-hint">This type already exists.</p>
+        <p className="device-type-hint">{t('types.duplicate')}</p>
       )}
 
       <div className="device-types-table-wrapper">
         {types.length === 0 ? (
           <p className="device-types-empty">
-            No device types yet. Add one above to get started.
+            {t('types.empty')}
           </p>
         ) : (
           <table className="device-types-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Actions</th>
+                <th>{t('types.id')}</th>
+                <th>{t('types.name')}</th>
+                <th>{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody>
-              {types.map((t) => (
-                <tr key={t.id}>
-                  <td>{t.id}</td>
+              {types.map((dt) => (
+                <tr key={dt.id}>
+                  <td>{dt.id}</td>
                   <td>
-                    <span className="device-type-name">{t.name}</span>
+                    <span className="device-type-name">{typeLabel(t, dt.name)}</span>{dt.category && dt.category !== 'other' && <small className="device-type-category"> · {t(`category.${dt.category}`)}</small>}
                   </td>
                   <td>
                     <div className="device-type-actions">
                       <button
                         type="button"
                         className="edit-btn"
-                        onClick={() => handleEdit(t)}
-                        aria-label={`Edit ${t.name}`}
-                        title="Edit type"
+                        onClick={() => handleEdit(dt)}
+                        aria-label={t('types.editNamed', { name: dt.name })}
+                        title={t('types.editTitle')}
                         disabled={!!editingType}
                       >
-                        Edit
+                        {t('common.edit')}
                       </button>
                       <button
                         type="button"
                         className="delete-btn-small"
-                        onClick={() => handleDelete(t.id)}
-                        aria-label={`Remove ${t.name}`}
-                        title="Remove type"
+                        onClick={() => handleDelete(dt.id)}
+                        aria-label={t('types.removeNamed', { name: dt.name })}
+                        title={t('types.removeTitle')}
                         disabled={!!editingType}
                       >
                         ×

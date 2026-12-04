@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { importDevices } from '../api/deviceApi';
+import { useI18n } from '../i18n';
 
 const EXCEL_COLUMNS = [
   'type',
@@ -13,35 +14,22 @@ const EXCEL_COLUMNS = [
   'notes',
 ];
 
-const EXCEL_HEADERS = {
-  type: 'Type',
-  model: 'Model',
-  serial_number: 'Serial Number',
-  user: 'User',
-  status: 'Status',
-  location: 'Location',
-  purchase_date: 'Purchase Date',
-  notes: 'Notes',
-};
 
 function DeviceExcelActions({ devices, onImport, onError, canImport = true }) {
   const fileInputRef = useRef(null);
+  const { t, lang } = useI18n();
 
   const handleExport = () => {
-    const data = devices.map((d) => ({
-      [EXCEL_HEADERS.type]: d.type,
-      [EXCEL_HEADERS.model]: d.model || '',
-      [EXCEL_HEADERS.serial_number]: d.serial_number || '',
-      [EXCEL_HEADERS.user]: d.user || '',
-      [EXCEL_HEADERS.status]: d.status || '',
-      [EXCEL_HEADERS.location]: d.location || '',
-      [EXCEL_HEADERS.purchase_date]: d.purchase_date || '',
-      [EXCEL_HEADERS.notes]: d.notes || '',
-    }));
+    // Headers follow the UI language; the importer understands both English and Arabic headers.
+    // Type and status stay as stored values so a file can be imported back unchanged.
+    const data = devices.map((d) => Object.fromEntries(
+      EXCEL_COLUMNS.map((col) => [t(`excel.col.${col}`), d[col] || ''])
+    ));
 
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Devices');
+    XLSX.utils.book_append_sheet(wb, ws, t('nav.devices').slice(0, 31));
+    if (lang === 'ar') wb.Workbook = { Views: [{ RTL: true }] };
     XLSX.writeFile(wb, `devices-${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
@@ -64,14 +52,14 @@ function DeviceExcelActions({ devices, onImport, onError, canImport = true }) {
           const headers = rows[0].map((h) => String(h || '').trim());
           const headerMap = {};
           const keyToPattern = {
-            type: /^type$/i,
-            model: /^model$/i,
-            serial_number: /serial/i,
-            user: /^user$/i,
-            status: /^status$/i,
-            location: /^location$/i,
-            purchase_date: /purchase|^date$/i,
-            notes: /^notes$/i,
+            type: /^(type|النوع)$/i,
+            model: /^(model|الموديل)$/i,
+            serial_number: /serial|السيريال|الرقم التسلسلي/i,
+            user: /^(user|المستخدم)$/i,
+            status: /^(status|الحالة)$/i,
+            location: /^(location|الموقع)$/i,
+            purchase_date: /purchase|^date$|تاريخ الشراء/i,
+            notes: /^(notes|ملاحظات)$/i,
           };
           headers.forEach((h, idx) => {
             for (const [col, pat] of Object.entries(keyToPattern)) {
@@ -116,13 +104,13 @@ function DeviceExcelActions({ devices, onImport, onError, canImport = true }) {
     try {
       const devices = await parseExcelFile(file);
       if (devices.length === 0) {
-        onError?.('No valid devices found in file. Ensure "Type" column exists.');
+        onError?.(t('excel.noRows'));
         return;
       }
       await importDevices(devices);
       onImport?.();
     } catch (err) {
-      onError?.(err.message || 'Failed to import file');
+      onError?.(err.message || t('excel.importFailed'));
     } finally {
       e.target.value = '';
     }
@@ -131,11 +119,11 @@ function DeviceExcelActions({ devices, onImport, onError, canImport = true }) {
   return (
     <div className="device-excel-actions">
       <button type="button" className="excel-btn export-btn" onClick={handleExport} disabled={devices.length === 0}>
-        Export Excel
+        {t('excel.export')}
       </button>
       {canImport && (
         <label className="excel-btn import-btn">
-          Import Excel
+          {t('excel.import')}
           <input
             ref={fileInputRef}
             type="file"

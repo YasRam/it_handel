@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
+import { useI18n } from '../i18n';
+import LanguageSwitcher from './LanguageSwitcher';
 
 function Login({ onLogin, error, onClearError }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const { t } = useI18n();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -13,8 +16,9 @@ function Login({ onLogin, error, onClearError }) {
   return (
     <div className="login-container">
       <div className="login-card">
-        <h1>To-Do & Devices</h1>
-        <p className="login-subtitle">Sign in to continue</p>
+        <LanguageSwitcher />
+        <h1>{t('login.title')}</h1>
+        <p className="login-subtitle">{t('login.subtitle')}</p>
 
         {error && (
           <div className="device-types-error" role="alert">
@@ -24,18 +28,18 @@ function Login({ onLogin, error, onClearError }) {
 
         <form onSubmit={handleSubmit} className="login-form">
           <label>
-            Username
+            {t('login.username')}
             <input
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="admin or user"
+              placeholder={t('login.usernameHint')}
               autoComplete="username"
               required
             />
           </label>
           <label>
-            Password
+            {t('login.password')}
             <input
               type="password"
               value={password}
@@ -46,12 +50,12 @@ function Login({ onLogin, error, onClearError }) {
             />
           </label>
           <button type="submit" className="add-btn">
-            Sign In
+            {t('login.submit')}
           </button>
         </form>
 
         {process.env.NODE_ENV === 'development' && (
-          <p className="login-hint">Demo: admin/admin123 or user/user123</p>
+          <p className="login-hint">{t('login.demo')}</p>
         )}
       </div>
     </div>

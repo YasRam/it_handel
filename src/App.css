@@ -121,7 +121,7 @@ body {
 .name-by-role.name-role-user { background: #0d9488; }
 .name-by-role.name-role-viewer { background: #64748b; }
 .logout-btn {
-  margin-left: 0.25rem;
+  margin-inline-start: 0.25rem;
   padding: 0.375rem 0.75rem !important;
   font-size: 0.8125rem !important;
 }
@@ -130,7 +130,7 @@ body {
 .toast {
   position: fixed;
   bottom: 1.5rem;
-  right: 1.5rem;
+  inset-inline-end: 1.5rem;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -279,11 +279,11 @@ body {
   cursor: grabbing;
 }
 .todo-item.todo-request {
-  border-left: 4px solid #f59e0b;
+  border-inline-start: 4px solid #f59e0b;
   background: linear-gradient(90deg, rgba(245, 158, 11, 0.06) 0%, transparent 100%);
 }
 .todo-item.todo-user {
-  border-left: 4px solid #0d9488;
+  border-inline-start: 4px solid #0d9488;
   background: linear-gradient(90deg, rgba(13, 148, 136, 0.04) 0%, transparent 100%);
 }
 .todo-item-content {
@@ -304,7 +304,7 @@ body {
   color: #94a3b8;
 }
 .todo-times small {
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
 }
 .todo-type-select {
   padding: 0.5rem 0.75rem;
@@ -324,7 +324,7 @@ body {
   display: inline-block;
   width: 12px;
   height: 12px;
-  margin-right: 0.25rem;
+  margin-inline-end: 0.25rem;
   vertical-align: middle;
   border-radius: 2px;
 }
@@ -429,7 +429,7 @@ body {
 .tab-badge {
   position: absolute;
   top: -4px;
-  right: -4px;
+  inset-inline-end: -4px;
   min-width: 1.25rem;
   height: 1.25rem;
   padding: 0 0.25rem;
@@ -634,7 +634,7 @@ body {
 .activity-filter { padding: 0.5rem; border-radius: 8px; border: 1px solid #e2e8f0; }
 .activity-list ul { list-style: none; padding: 0; margin: 0; }
 .activity-item { padding: 0.75rem; border-bottom: 1px solid #e2e8f0; font-size: 0.875rem; }
-.activity-time { color: #64748b; font-size: 0.75rem; margin-right: 0.5rem; }
+.activity-time { color: #64748b; font-size: 0.75rem; margin-inline-end: 0.5rem; }
 .activity-content { }
 .todo-location-filter { margin-bottom: 1rem; }
 .todo-location-filter label { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -675,7 +675,7 @@ body {
 .device-types-table th,
 .device-types-table td {
   padding: 0.75rem 1rem;
-  text-align: left;
+  text-align: start;
   border-bottom: 1px solid #f1f5f9;
 }
 
@@ -915,7 +915,7 @@ body {
   background: transparent;
   cursor: pointer;
   font-family: inherit;
-  text-align: left;
+  text-align: start;
 }
 
 .device-card-toggle:hover {
@@ -995,7 +995,7 @@ body {
 .device-table th,
 .device-table td {
   padding: 0.875rem 1.25rem;
-  text-align: left;
+  text-align: start;
   border-bottom: 1px solid #f1f5f9;
 }
 
@@ -1406,3 +1406,14 @@ body {
     font-size: 1rem;
   }
 }
+
+/* Language switcher (English / العربية) */
+.lang-switch { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+.lang-switch button { border: 0; background: #fff; color: #334155; padding: 0.35rem 0.7rem; min-height: 36px; cursor: pointer; font: inherit; font-size: 0.85rem; }
+.lang-switch button.active { background: #0e7490; color: #fff; }
+.login-card .lang-switch { float: inline-end; }
+
+/* Arabic: a font with Arabic glyphs, and RTL-friendly tweaks */
+[dir='rtl'] body, [dir='rtl'] .App { font-family: 'IBM Plex Sans Arabic', 'DM Sans', Tahoma, sans-serif; }
+[dir='rtl'] .todo-actions .move-btn { transform: scaleX(-1); }
+.device-type-category { color: #64748b; }
