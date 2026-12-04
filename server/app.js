@@ -50,6 +50,8 @@ app.use('/api/todos', require('./routes/todos'));
 app.use('/api/device-types', require('./routes/deviceTypes'));
 app.use('/api/devices', require('./routes/devices'));
 app.use('/api', require('./routes/decommission'));
+app.use('/api/maps', require('./routes/maps'));
+app.use('/api/components', require('./routes/components'));
 
 app.use('/api', notFoundHandler);
 app.use(errorHandler);

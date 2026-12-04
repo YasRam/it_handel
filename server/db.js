@@ -173,6 +173,103 @@ const migrations = [
       CREATE INDEX IF NOT EXISTS idx_decom_devices_location ON decommissioned_devices(location_id);
     `);
   },
+
+  // 3: floor maps. A map is the drawing of one place (floor/area); devices get a position on it,
+  //    a category (main / dependent / network), specs, links to the devices they depend on,
+  //    an internet source, and detachable components kept in a per-location inventory.
+  function floorMaps() {
+    addColumnIfMissing('device_types', 'category', "TEXT NOT NULL DEFAULT 'other'");
+    addColumnIfMissing('device_types', 'icon', 'TEXT');
+    addColumnIfMissing('devices', 'label', 'TEXT');
+    addColumnIfMissing('devices', 'map_x', 'REAL');
+    addColumnIfMissing('devices', 'map_y', 'REAL');
+    addColumnIfMissing('devices', 'net_type', 'TEXT');
+    addColumnIfMissing('devices', 'net_via_id', 'INTEGER REFERENCES devices(id)');
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS floor_maps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        place_id INTEGER NOT NULL UNIQUE REFERENCES places(id),
+        name TEXT NOT NULL,
+        floor TEXT,
+        image_file TEXT NOT NULL,
+        image_width INTEGER NOT NULL,
+        image_height INTEGER NOT NULL,
+        created_by INTEGER REFERENCES users(id),
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS floor_map_access (
+        map_id INTEGER NOT NULL REFERENCES floor_maps(id),
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        permission TEXT NOT NULL CHECK (permission IN ('none', 'view', 'edit')),
+        PRIMARY KEY (map_id, user_id)
+      );
+      CREATE TABLE IF NOT EXISTS device_specs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id INTEGER NOT NULL REFERENCES devices(id),
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS device_links (
+        child_id INTEGER NOT NULL REFERENCES devices(id),
+        parent_id INTEGER NOT NULL REFERENCES devices(id),
+        PRIMARY KEY (child_id, parent_id),
+        CHECK (child_id != parent_id)
+      );
+      CREATE TABLE IF NOT EXISTS components (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        location_id INTEGER NOT NULL REFERENCES locations(id),
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'internal' CHECK (kind IN ('internal', 'external')),
+        spec TEXT,
+        serial_number TEXT,
+        device_id INTEGER REFERENCES devices(id),
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_specs_device ON device_specs(device_id);
+      CREATE INDEX IF NOT EXISTS idx_links_parent ON device_links(parent_id);
+      CREATE INDEX IF NOT EXISTS idx_components_location ON components(location_id);
+      CREATE INDEX IF NOT EXISTS idx_components_device ON components(device_id);
+      CREATE INDEX IF NOT EXISTS idx_devices_net_via ON devices(net_via_id);
+
+      -- Clean up related rows whatever code path removes a device (delete, decommission, ...).
+      CREATE TRIGGER IF NOT EXISTS trg_device_deleted AFTER DELETE ON devices BEGIN
+        DELETE FROM device_specs WHERE device_id = OLD.id;
+        DELETE FROM device_links WHERE child_id = OLD.id OR parent_id = OLD.id;
+        UPDATE components SET device_id = NULL WHERE device_id = OLD.id;
+        UPDATE devices SET net_via_id = NULL WHERE net_via_id = OLD.id;
+      END;
+      CREATE TRIGGER IF NOT EXISTS trg_place_deleted AFTER DELETE ON places BEGIN
+        DELETE FROM floor_map_access WHERE map_id IN (SELECT id FROM floor_maps WHERE place_id = OLD.id);
+        DELETE FROM floor_maps WHERE place_id = OLD.id;
+      END;
+      CREATE TRIGGER IF NOT EXISTS trg_user_deleted AFTER DELETE ON users BEGIN
+        DELETE FROM floor_map_access WHERE user_id = OLD.id;
+      END;
+    `);
+
+    // Categories decide what a device can have: main devices get specs and components,
+    // dependent devices link to main/network devices, network devices are internet sources.
+    const types = [
+      ['pc', 'main'], ['laptop', 'main'], ['server', 'main'],
+      ['printer', 'dependent'], ['printer & scanner', 'dependent'], ['scanner', 'dependent'],
+      ['barcode printer', 'dependent'], ['barcode scanner', 'dependent'], ['finger print', 'dependent'],
+      ['monitor', 'dependent'], ['touch screen', 'dependent'], ['projector', 'dependent'],
+      ['camera', 'dependent'], ['ip camera', 'dependent'], ['speaker', 'dependent'], ['mic', 'dependent'],
+      ['volume', 'dependent'],
+      ['router', 'network'], ['switch', 'network'], ['access point', 'network'], ['internet point', 'network'],
+      ['flash internet', 'network'], ['rack', 'network'], ['ups', 'network'], ['dvr/nvr', 'network'],
+      ['amplifier', 'network'],
+      ['phone', 'other'], ['tablet', 'other'], ['other', 'other'],
+    ];
+    const upsert = db.prepare(`
+      INSERT INTO device_types (name, category, icon) VALUES (?, ?, ?)
+      ON CONFLICT(name) DO UPDATE SET category = excluded.category, icon = COALESCE(device_types.icon, excluded.icon)
+    `);
+    const icon = (name) => name.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    types.forEach(([name, category]) => upsert.run(name, category, icon(name)));
+  },
 ];
 
 function runMigrations() {

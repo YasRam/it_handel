@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const os = require('os');
 const path = require('path');
 
 const env = process.env.NODE_ENV || 'development';
@@ -42,4 +43,9 @@ module.exports = {
   // Only for the API test suite: requests without a session act as admin.
   testAutoLogin: isTest && process.env.TEST_AUTO_LOGIN === '1',
   maxBulkDevices: 5000,
+  // Floor map drawings. Stored outside the web root and only served through an access-checked route.
+  uploadsDir: isTest
+    ? path.join(os.tmpdir(), `it-handel-test-uploads-${process.pid}`)
+    : (process.env.UPLOADS_DIR || path.join(__dirname, 'uploads')),
+  maxMapImageBytes: 15 * 1024 * 1024,
 };
