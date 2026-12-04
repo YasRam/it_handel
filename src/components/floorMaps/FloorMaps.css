@@ -4,6 +4,7 @@
 .fm .add-btn, .fm .cancel-btn { min-height: 38px; }
 .fm-top { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-block-end: 0.75rem; }
 .fm-maps { display: flex; gap: 0.25rem; overflow-x: auto; flex: 1 1 auto; padding-block-end: 2px; scrollbar-width: thin; }
+.fm-import { display: inline-flex; align-items: center; cursor: pointer; padding: 0 0.9rem; }
 .fm-maps button { flex: none; border: 1px solid transparent; background: transparent; border-radius: 999px; padding: 0.4rem 0.85rem; cursor: pointer; color: var(--fm-ink); }
 .fm-maps button:hover { background: var(--fm-soft); }
 .fm-maps button[aria-current='true'] { background: var(--fm-brand); color: #fff; }

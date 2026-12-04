@@ -62,6 +62,14 @@ const ar = {
   'A device cannot be its own internet source': 'لا يمكن أن يكون الجهاز مصدر الإنترنت لنفسه',
   'Component not found': 'المكوّن غير موجود',
   'Request body too large': 'حجم البيانات كبير جدًا',
+  'A .zip package is required': 'اختر ملف zip',
+  'Package is too large': 'الملف كبير جدًا',
+  'The file is not a valid .zip package': 'الملف ليس ملف zip صالح',
+  'data.json not found in the package': 'لم يتم العثور على data.json داخل الملف',
+  'data.json is not valid JSON': 'ملف data.json غير صالح',
+  'The package has no maps': 'الملف لا يحتوي على خرائط',
+  'The package has too many files': 'الملف به عدد كبير جدًا من الملفات',
+  'The package is too large when unpacked': 'حجم الملف بعد فكه كبير جدًا',
   'Failed to fetch': 'تعذّر الاتصال بالخادم',
 };
 
