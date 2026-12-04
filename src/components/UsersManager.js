@@ -156,7 +156,7 @@ function UsersManager({ onError }) {
               <input
                 type="text"
                 value={form.username}
-                onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
+                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, username: value })); }}
                 placeholder="username"
                 required
               />
@@ -167,7 +167,7 @@ function UsersManager({ onError }) {
                 <input
                   type="password"
                   value={form.password}
-                  onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                  onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, password: value })); }}
                   placeholder="••••••••"
                 />
               </label>
@@ -178,7 +178,7 @@ function UsersManager({ onError }) {
                 <input
                   type="password"
                   value={form.password}
-                  onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                  onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, password: value })); }}
                   placeholder="••••••••"
                 />
               </label>
@@ -201,7 +201,7 @@ function UsersManager({ onError }) {
               Location
               <select
                 value={form.location_id}
-                onChange={(e) => setForm((p) => ({ ...p, location_id: e.target.value }))}
+                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, location_id: value })); }}
               >
                 <option value="">None</option>
                 {locations.map((l) => (

@@ -10,7 +10,8 @@ function DecommissioningForm({ device, onSuccess, onCancel, onError, isAdmin }) 
   });
 
   const handleChange = (field) => (e) => {
-    setForm((prev) => ({ ...prev, [field]: e.target.value }));
+    const { value } = e.target;
+    setForm((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleSubmit = async (e) => {

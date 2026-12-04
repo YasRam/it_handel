@@ -223,7 +223,7 @@ function LocationsManager({ onError }) {
                     <input
                       type="text"
                       value={newPlaceName[loc.id] || ''}
-                      onChange={(e) => setNewPlaceName((p) => ({ ...p, [loc.id]: e.target.value }))}
+                      onChange={(e) => { const { value } = e.target; setNewPlaceName((p) => ({ ...p, [loc.id]: value })); }}
                       placeholder="New place name"
                     />
                     <button type="submit" className="add-btn" disabled={saving}>Add Place</button>
@@ -237,7 +237,7 @@ function LocationsManager({ onError }) {
                           <input
                             type="text"
                             value={newPlaceName[p.id] ?? p.name}
-                            onChange={(e) => setNewPlaceName((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                            onChange={(e) => { const { value } = e.target; setNewPlaceName((prev) => ({ ...prev, [p.id]: value })); }}
                           />
                           <button type="submit" className="edit-btn" disabled={saving}>Save</button>
                           <button type="button" className="cancel-btn" onClick={() => { setEditingPlace(null); setNewPlaceName({}); }}>
