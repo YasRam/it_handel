@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { TodoForm, TodoBoard, ErrorAlert, LoadingState, DeviceManager, DeviceTypesManager, Login, DecommissionedDevicesList, PendingDecommissionRequests, UsersManager, LocationsManager, ActivityLog, Toast } from './components';
 import { useAuth } from './context/AuthContext';
+import { useI18n } from './i18n';
+import LanguageSwitcher from './components/LanguageSwitcher';
 import FloorMaps from './components/floorMaps/FloorMaps';
 import { createTodo, fetchTodos, updateTodoStatus, deleteTodo, fetchMyRequestTasks, fetchPendingRequestCount } from './api/todoApi';
 import { fetchLocations } from './api/locationApi';
@@ -9,6 +11,10 @@ import './App.css';
 
 function App() {
   const { user, loading: authLoading, login, logout, isAdmin, isProvider, isViewer } = useAuth();
+  const { t } = useI18n();
+  // Latest translator for the polling effect below, without restarting it on language change.
+  const tRef = useRef(t);
+  tRef.current = t;
   const [activeTab, setActiveTab] = useState('todos');
   const [todos, setTodos] = useState([]);
   const [inputValue, setInputValue] = useState('');
@@ -82,13 +88,14 @@ function App() {
     const load = async () => {
       try {
         const tasks = await fetchMyRequestTasks();
-        const byId = Object.fromEntries((tasks || []).map((t) => [t.id, t]));
-        for (const t of tasks || []) {
-          const prev = prevMap[t.id];
-          if (prev && prev.status !== t.status) {
-            const msg = t.status === 'done'
-              ? `Request task "${t.text}" is done ✓`
-              : `Request task "${t.text}" — ${t.status.replace('_', ' ')}`;
+        const byId = Object.fromEntries((tasks || []).map((task) => [task.id, task]));
+        const tr = tRef.current;
+        for (const task of tasks || []) {
+          const prev = prevMap[task.id];
+          if (prev && prev.status !== task.status) {
+            const msg = task.status === 'done'
+              ? tr('todo.requestDone', { name: task.text })
+              : tr('todo.requestStatus', { name: task.text, status: tr(`todo.col.${task.status}`) });
             setToastMessage(msg);
           }
         }
@@ -96,8 +103,8 @@ function App() {
       } catch { /* ignore */ }
     };
     load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
   }, [user]);
 
   const handleAddTodo = async (e) => {
@@ -156,7 +163,7 @@ function App() {
         setError(null);
         await login(username, password);
       } catch (err) {
-        setError(err.message || 'Login failed');
+        setError(err.message || t('login.failed'));
       }
     };
     return (
@@ -178,24 +185,26 @@ function App() {
     <div className="App">
       <div className={`todo-container${activeTab === 'maps' ? ' is-wide' : ''}`}>
         <div className="app-header-row">
-          <h1>TaskFlow</h1>
+          <h1>{t('app.title')}</h1>
           <div className="user-badge">
             <span className={`name-by-role name-role-${user.role || 'user'}`}>{user.username}</span>
             {user.location?.name && <span className="location-badge">{user.location.name}</span>}
+            <LanguageSwitcher />
             <button type="button" className="cancel-btn logout-btn" onClick={logout}>
-              Logout
+              {t('app.logout')}
             </button>
           </div>
         </div>
         <ErrorAlert message={error} />
 
-        <nav className="app-tabs">
+        <nav className="app-tabs" aria-label={t('nav.label')}>
           <button
             type="button"
             className={`tab-btn ${activeTab === 'todos' ? 'active' : ''}`}
+            data-tab="todos"
             onClick={() => setActiveTab('todos')}
           >
-            To-Do List
+            {t('nav.todos')}
             {(isAdmin || isProvider) && pendingRequestCount > 0 && (
               <span className="tab-badge">{pendingRequestCount}</span>
             )}
@@ -203,65 +212,73 @@ function App() {
           <button
             type="button"
             className={`tab-btn ${activeTab === 'devices' ? 'active' : ''}`}
+            data-tab="devices"
             onClick={() => setActiveTab('devices')}
           >
-            Devices
+            {t('nav.devices')}
           </button>
           <button
             type="button"
             className={`tab-btn ${activeTab === 'maps' ? 'active' : ''}`}
+            data-tab="maps"
             onClick={() => setActiveTab('maps')}
           >
-            Floor Maps
+            {t('nav.maps')}
           </button>
           {(isAdmin || isProvider) && (
             <button
               type="button"
               className={`tab-btn ${activeTab === 'device-types' ? 'active' : ''}`}
+            data-tab="device-types"
               onClick={() => setActiveTab('device-types')}
             >
-              Device Types
+              {t('nav.deviceTypes')}
             </button>
           )}
           <button
             type="button"
             className={`tab-btn ${activeTab === 'locations' ? 'active' : ''}`}
+            data-tab="locations"
             onClick={() => setActiveTab('locations')}
           >
-            Locations
+            {t('nav.locations')}
           </button>
           {isAdmin && (
             <button
               type="button"
               className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`}
+            data-tab="users"
               onClick={() => setActiveTab('users')}
             >
-              Users
+              {t('nav.users')}
             </button>
           )}
           {isAdmin && (
             <button
               type="button"
               className={`tab-btn ${activeTab === 'activity' ? 'active' : ''}`}
+            data-tab="activity"
               onClick={() => setActiveTab('activity')}
             >
-              Activity
+              {t('nav.activity')}
             </button>
           )}
           <button
             type="button"
             className={`tab-btn ${activeTab === 'decommissioned' ? 'active' : ''}`}
+            data-tab="decommissioned"
             onClick={() => setActiveTab('decommissioned')}
           >
-            Decommissioned
+            {t('nav.decommissioned')}
           </button>
           {(isAdmin || isProvider) && (
             <button
               type="button"
               className={`tab-btn ${activeTab === 'pending-requests' ? 'active' : ''}`}
+            data-tab="pending-requests"
               onClick={() => setActiveTab('pending-requests')}
             >
-              Pending Requests
+              {t('nav.pending')}
             </button>
           )}
         </nav>
@@ -270,16 +287,16 @@ function App() {
           <>
             {(isAdmin || isProvider) && (
               <div className="todo-legend">
-                <span className="legend-item legend-request">User requests</span>
-                <span className="legend-item legend-user">User tasks</span>
+                <span className="legend-item legend-request">{t('todo.legendRequests')}</span>
+                <span className="legend-item legend-user">{t('todo.legendTasks')}</span>
               </div>
             )}
             {isAdmin && locations.length > 0 && (
               <div className="todo-location-filter">
                 <label>
-                  Filter by location
+                  {t('filter.byLocation')}
                   <select value={todoLocationFilter} onChange={(e) => setTodoLocationFilter(e.target.value)}>
-                    <option value="">All locations</option>
+                    <option value="">{t('filter.allLocations')}</option>
                     {locations.map((l) => (
                       <option key={l.id} value={l.id}>{l.name}</option>
                     ))}

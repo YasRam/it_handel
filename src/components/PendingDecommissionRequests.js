@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchDecommissionRequests, approveDecommissionRequest, rejectDecommissionRequest } from '../api/deviceApi';
+import { useI18n, typeLabel } from '../i18n';
 
 function PendingDecommissionRequests({ onError, onApproved }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { t, lang } = useI18n();
 
   const load = useCallback(async () => {
     try {
@@ -42,32 +44,32 @@ function PendingDecommissionRequests({ onError, onApproved }) {
   const formatDate = (d) => {
     if (!d) return '—';
     try {
-      return new Date(d).toLocaleDateString();
+      return new Date(d).toLocaleDateString(lang === 'ar' ? 'ar-EG' : undefined);
     } catch {
       return d;
     }
   };
 
-  if (loading) return <p className="empty-message">Loading...</p>;
-  if (requests.length === 0) return <p className="empty-message">No pending decommission requests.</p>;
+  if (loading) return <p className="empty-message">{t('common.loading')}</p>;
+  if (requests.length === 0) return <p className="empty-message">{t('decom.noPending')}</p>;
 
   return (
     <div className="pending-requests">
       <table className="device-types-table device-table">
         <thead>
           <tr>
-            <th>Device</th>
-            <th>Requested By</th>
-            <th>Technical Condition</th>
-            <th>Reason</th>
-            <th>Date</th>
-            <th>Actions</th>
+            <th>{t('decom.device')}</th>
+            <th>{t('decom.requestedBy')}</th>
+            <th>{t('decom.condition')}</th>
+            <th>{t('decom.reasonShort')}</th>
+            <th>{t('common.date')}</th>
+            <th>{t('common.actions')}</th>
           </tr>
         </thead>
         <tbody>
           {requests.map((r) => (
             <tr key={r.id}>
-              <td>{[r.type, r.model, r.serial_number].filter(Boolean).join(' - ') || '—'}</td>
+              <td>{[typeLabel(t, r.type), r.model, r.serial_number].filter(Boolean).join(' - ') || '—'}</td>
               <td>{r.requested_by_name || r.requested_by}</td>
               <td>{r.technical_condition || '—'}</td>
               <td>{r.reason_for_decommissioning || '—'}</td>
@@ -78,14 +80,14 @@ function PendingDecommissionRequests({ onError, onApproved }) {
                   className="add-btn"
                   onClick={() => handleApprove(r.id)}
                 >
-                  Approve
+                  {t('decom.approve')}
                 </button>{' '}
                 <button
                   type="button"
                   className="cancel-btn"
                   onClick={() => handleReject(r.id)}
                 >
-                  Reject
+                  {t('decom.reject')}
                 </button>
               </td>
             </tr>

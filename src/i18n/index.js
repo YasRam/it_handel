@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import en from './en';
 import ar from './ar';
+import errors from './errors';
 
 export const LANGUAGES = { en: { label: 'English', dir: 'ltr' }, ar: { label: 'العربية', dir: 'rtl' } };
 export const dictionaries = { en, ar };
@@ -49,4 +50,11 @@ export function typeLabel(t, name) {
   const key = `type.${String(name || '').toLowerCase()}`;
   const s = t(key);
   return s === key ? name : s;
+}
+
+/** Shows API error messages in the current language when a translation exists. */
+export function translateError(t, message) {
+  if (!message) return message;
+  const lang = t('lang.code');
+  return errors[lang]?.[message] || message;
 }

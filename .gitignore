@@ -37,3 +37,7 @@ yarn-error.log*
 # floor map drawings uploaded at runtime, and private seed data (building layouts are sensitive)
 /server/uploads
 /server/seed-private
+
+# end-to-end test output
+/test-results
+/playwright-report

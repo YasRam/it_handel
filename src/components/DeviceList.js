@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
+import { useI18n, typeLabel } from '../i18n';
 
 const DEVICE_STATUSES = ['active', 'inactive', 'maintenance'];
 
-function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, onStatusChange, isEmptyFilter = false, canDelete = true, decommissionLabel = 'Decommission', places = [], locations = [] }) {
+function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, onStatusChange, isEmptyFilter = false, canDelete = true, decommissionLabel, places = [], locations = [] }) {
   const [expandedIds, setExpandedIds] = useState(new Set());
   const [movingDeviceId, setMovingDeviceId] = useState(null);
+  const { t, lang } = useI18n();
+  const locale = lang === 'ar' ? 'ar-EG' : undefined;
+  const decommissionText = decommissionLabel || t('devices.decommission');
 
   const toggleExpanded = (id) => {
     setExpandedIds((prev) => {
@@ -18,7 +22,7 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
   if (devices.length === 0) {
     return (
       <p className="empty-message">
-        {isEmptyFilter ? 'No devices match the current filters.' : 'No devices yet. Add one above!'}
+        {isEmptyFilter ? t('devices.noMatch') : t('devices.empty')}
       </p>
     );
   }
@@ -26,7 +30,7 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
   const formatDate = (dateStr) => {
     if (!dateStr) return '—';
     try {
-      return new Date(dateStr).toLocaleDateString();
+      return new Date(dateStr).toLocaleDateString(locale);
     } catch {
       return dateStr;
     }
@@ -40,7 +44,7 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
   };
 
   const displayLabel = (device) => {
-    const parts = [device.type];
+    const parts = [typeLabel(t, device.type)];
     if (device.model) parts.push(device.model);
     if (device.serial_number) parts.push(`(${device.serial_number})`);
     return parts.join(' ');
@@ -54,17 +58,17 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
           value={device.status}
           onChange={(e) => onStatusChange(device, e.target.value)}
           onClick={(e) => e.stopPropagation()}
-          aria-label={`Change status for ${displayLabel(device)}`}
+          aria-label={t('devices.changeStatus', { name: displayLabel(device) })}
         >
           {DEVICE_STATUSES.map((s) => (
-            <option key={s} value={s}>{s}</option>
+            <option key={s} value={s}>{t(`status.${s}`)}</option>
           ))}
         </select>
       );
     }
     return (
       <span className={`status-badge ${statusClass(device.status)}`}>
-        {device.status}
+        {t(`status.${device.status}`)}
       </span>
     );
   };
@@ -73,24 +77,27 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
     const isExpanded = expandedIds.has(device.id);
     return (
       <div className={`device-card ${isExpanded ? 'device-card-expanded' : ''}`}>
-        <button
-          type="button"
-          className="device-card-header device-card-toggle"
-          onClick={() => toggleExpanded(device.id)}
-          aria-expanded={isExpanded}
-          aria-label={isExpanded ? 'Collapse device details' : 'Expand device details'}
-        >
-          <span className="device-card-type">{device.type}</span>
-          <StatusControl device={device} />
-          <span className="device-card-chevron" aria-hidden>{isExpanded ? '▼' : '▶'}</span>
-        </button>
+        {/* The status control is a sibling of the toggle: interactive controls must not be nested. */}
+        <div className="device-card-header">
+          <button
+            type="button"
+            className="device-card-toggle"
+            onClick={() => toggleExpanded(device.id)}
+            aria-expanded={isExpanded}
+            aria-label={`${typeLabel(t, device.type)} — ${isExpanded ? t('devices.collapse') : t('devices.expand')}`}
+          >
+            <span className="device-card-type">{typeLabel(t, device.type)}</span>
+            <span className="device-card-chevron" aria-hidden>{isExpanded ? '▼' : '▶'}</span>
+          </button>
+          <div className="device-card-status"><StatusControl device={device} /></div>
+        </div>
         <div className="device-card-body">
           <dl className="device-card-details">
-            <div><dt>User</dt><dd>{device.user || '—'}</dd></div>
-            <div><dt>Model</dt><dd>{device.model || '—'}</dd></div>
-            <div><dt>Serial</dt><dd>{device.serial_number || '—'}</dd></div>
-            <div><dt>Place</dt><dd>{device.place_name ? `${device.location_name || ''} — ${device.place_name}` : (device.location || '—')}</dd></div>
-            <div><dt>Purchase</dt><dd>{formatDate(device.purchase_date)}</dd></div>
+            <div><dt>{t('devices.user')}</dt><dd>{device.user || '—'}</dd></div>
+            <div><dt>{t('devices.model')}</dt><dd>{device.model || '—'}</dd></div>
+            <div><dt>{t('devices.serial')}</dt><dd>{device.serial_number || '—'}</dd></div>
+            <div><dt>{t('devices.place')}</dt><dd>{device.place_name ? `${device.location_name || ''} — ${device.place_name}` : (device.location || '—')}</dd></div>
+            <div><dt>{t('devices.purchase')}</dt><dd>{formatDate(device.purchase_date)}</dd></div>
           </dl>
           <div className="device-actions" onClick={(e) => e.stopPropagation()}>
             {onEdit && (
@@ -98,9 +105,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                 type="button"
                 className="edit-btn"
                 onClick={() => onEdit(device)}
-                aria-label={`Edit ${displayLabel(device)}`}
+                aria-label={t('devices.editNamed', { name: displayLabel(device) })}
               >
-                Edit
+                {t('common.edit')}
               </button>
             )}
             {onMovePlace && device.place_id && places.length > 1 && (
@@ -108,9 +115,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                 type="button"
                 className="move-btn"
                 onClick={() => setMovingDeviceId(device.id)}
-                aria-label={`Move ${displayLabel(device)}`}
+                aria-label={t('devices.moveNamed', { name: displayLabel(device) })}
               >
-                Move
+                {t('devices.move')}
               </button>
             )}
             {onDecommission && (
@@ -118,9 +125,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                 type="button"
                 className="decommission-btn"
                 onClick={() => onDecommission(device)}
-                aria-label={`${decommissionLabel} ${displayLabel(device)}`}
+                aria-label={`${decommissionText} ${displayLabel(device)}`}
               >
-                {decommissionLabel}
+                {decommissionText}
               </button>
             )}
             {canDelete && (
@@ -128,7 +135,7 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                 type="button"
                 className="delete-btn-small"
                 onClick={() => onDelete(device.id)}
-                aria-label={`Delete ${displayLabel(device)}`}
+                aria-label={t('devices.deleteNamed', { name: displayLabel(device) })}
               >
                 ×
               </button>
@@ -150,9 +157,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
         const device = devices.find((d) => d.id === movingDeviceId);
         const movePlaces = device ? places.filter((p) => p.id !== device.place_id) : [];
         return (
-          <div className="move-place-modal" role="dialog" aria-label="Move device to place">
+          <div className="move-place-modal" role="dialog" aria-label={t('devices.moveDialog')}>
             <div className="move-place-content">
-              <h4>Move to place</h4>
+              <h4>{t('devices.moveTo')}</h4>
               <select
                 onChange={(e) => {
                   const pid = e.target.value;
@@ -162,14 +169,14 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                 }}
                 defaultValue=""
               >
-                <option value="">Select place</option>
+                <option value="">{t('device.selectPlace')}</option>
                 {movePlaces.map((p) => (
                   <option key={p.id} value={p.id}>
                     {locations?.find((l) => l.id === p.location_id)?.name || ''} — {p.name}
                   </option>
                 ))}
               </select>
-              <button type="button" className="cancel-btn" onClick={() => setMovingDeviceId(null)}>Cancel</button>
+              <button type="button" className="cancel-btn" onClick={() => setMovingDeviceId(null)}>{t('common.cancel')}</button>
             </div>
           </div>
         );
@@ -183,20 +190,20 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
         <table className="device-table">
         <thead>
           <tr>
-            <th>Type</th>
-            <th>User</th>
-            <th>Model</th>
-            <th>Serial</th>
-            <th>Status</th>
-            <th>Place</th>
-            <th>Purchase Date</th>
-            <th>Actions</th>
+            <th>{t('devices.type')}</th>
+            <th>{t('devices.user')}</th>
+            <th>{t('devices.model')}</th>
+            <th>{t('devices.serial')}</th>
+            <th>{t('devices.status')}</th>
+            <th>{t('devices.place')}</th>
+            <th>{t('devices.purchaseDate')}</th>
+            <th>{t('common.actions')}</th>
           </tr>
         </thead>
         <tbody>
           {devices.map((device) => (
             <tr key={device.id}>
-              <td>{device.type}</td>
+              <td>{typeLabel(t, device.type)}</td>
               <td>{device.user || '—'}</td>
               <td>{device.model || '—'}</td>
               <td>{device.serial_number || '—'}</td>
@@ -212,9 +219,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                       type="button"
                       className="edit-btn"
                       onClick={() => onEdit(device)}
-                      aria-label={`Edit ${displayLabel(device)}`}
+                      aria-label={t('devices.editNamed', { name: displayLabel(device) })}
                     >
-                      Edit
+                      {t('common.edit')}
                     </button>
                   )}
                   {onMovePlace && device.place_id && places.length > 1 && (
@@ -222,9 +229,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                       type="button"
                       className="move-btn"
                       onClick={() => setMovingDeviceId(device.id)}
-                      aria-label={`Move ${displayLabel(device)}`}
+                      aria-label={t('devices.moveNamed', { name: displayLabel(device) })}
                     >
-                      Move
+                      {t('devices.move')}
                     </button>
                   )}
                   {onDecommission && (
@@ -232,9 +239,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                       type="button"
                       className="decommission-btn"
                       onClick={() => onDecommission(device)}
-                      aria-label={`${decommissionLabel} ${displayLabel(device)}`}
+                      aria-label={`${decommissionText} ${displayLabel(device)}`}
                     >
-                      {decommissionLabel}
+                      {decommissionText}
                     </button>
                   )}
                   {canDelete && (
@@ -242,7 +249,7 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
                       type="button"
                       className="delete-btn-small"
                       onClick={() => onDelete(device.id)}
-                      aria-label={`Delete ${displayLabel(device)}`}
+                      aria-label={t('devices.deleteNamed', { name: displayLabel(device) })}
                     >
                       ×
                     </button>

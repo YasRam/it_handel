@@ -1,24 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchActivity } from '../api/activityApi';
 import { fetchLocations } from '../api/locationApi';
+import { useI18n } from '../i18n';
 
-const ACTION_LABELS = {
-  create: 'created',
-  update: 'updated',
-  delete: 'deleted',
-  move: 'moved',
-  decommission: 'decommissioned',
-};
-
-const ENTITY_LABELS = {
-  todo: 'Todo',
-  device: 'Device',
-  user: 'User',
-  place: 'Place',
-  location: 'Location',
-};
+// Actions and entity types are translated with the activity.action.* and activity.entity.* keys.
 
 function ActivityLog({ onError, isAdmin }) {
+  const { t, lang } = useI18n();
+  const label = (prefix, value) => {
+    const key = `${prefix}.${value}`;
+    const s = t(key);
+    return s === key ? value : s;
+  };
   const [activities, setActivities] = useState([]);
   const [locations, setLocations] = useState([]);
   const [locationFilter, setLocationFilter] = useState('');
@@ -67,10 +60,10 @@ function ActivityLog({ onError, isAdmin }) {
     } catch (e) {}
     const parts = [];
     if (activity.action === 'create' && details.text) parts.push(`"${details.text}"`);
-    if (activity.action === 'update' && details.status) parts.push(`status → ${details.status}`);
+    if (activity.action === 'update' && details.status) parts.push(`${t('activity.status')} → ${t(`status.${details.status}`) === `status.${details.status}` ? details.status : t(`status.${details.status}`)}`);
     if (activity.action === 'move') {
       if (details.from_location && details.to_location) parts.push(`${details.from_location} → ${details.to_location} (${details.to_place || ''})`);
-      else if (details.to_place) parts.push(`to ${details.to_place}`);
+      else if (details.to_place) parts.push(t('activity.toPlace', { name: details.to_place }));
     }
     return parts.length ? parts.join(' ') : null;
   };
@@ -78,22 +71,22 @@ function ActivityLog({ onError, isAdmin }) {
   const formatTime = (dateStr) => {
     try {
       const d = new Date(dateStr);
-      return d.toLocaleString();
+      return d.toLocaleString(lang === 'ar' ? 'ar-EG' : undefined);
     } catch {
       return dateStr;
     }
   };
 
   if (loading && activities.length === 0) {
-    return <p className="empty-message">Loading activity...</p>;
+    return <p className="empty-message">{t('activity.loading')}</p>;
   }
 
   return (
     <div className="activity-log">
       <div className="activity-header">
-        <h3>Activity Log</h3>
+        <h3>{t('activity.title')}</h3>
         <p className="activity-subtitle">
-          Progress and notifications relevant to you.
+          {t('activity.subtitle')}
         </p>
         {isAdmin && (
           <div className="activity-filters">
@@ -102,8 +95,9 @@ function ActivityLog({ onError, isAdmin }) {
                 value={locationFilter}
                 onChange={(e) => setLocationFilter(e.target.value)}
                 className="activity-filter"
+                aria-label={t('filter.byLocation')}
               >
-                <option value="">All locations</option>
+                <option value="">{t('filter.allLocations')}</option>
                 {locations.map((l) => (
                   <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
@@ -114,12 +108,13 @@ function ActivityLog({ onError, isAdmin }) {
                 value={durationFilter}
                 onChange={(e) => setDurationFilter(e.target.value)}
                 className="activity-filter"
-                title="Duration filter - admin only"
+                title={t('activity.durationTitle')}
+                aria-label={t('activity.durationTitle')}
               >
-                <option value="">All time</option>
-                <option value="1">Last 1 day</option>
-                <option value="7">Last 7 days</option>
-                <option value="30">Last 30 days</option>
+                <option value="">{t('activity.allTime')}</option>
+                <option value="1">{t('activity.last1')}</option>
+                <option value="7">{t('activity.last7')}</option>
+                <option value="30">{t('activity.last30')}</option>
               </select>
             )}
           </div>
@@ -128,18 +123,18 @@ function ActivityLog({ onError, isAdmin }) {
 
       <div className="activity-list">
         {activities.length === 0 ? (
-          <p className="empty-message">No activity yet.</p>
+          <p className="empty-message">{t('activity.empty')}</p>
         ) : (
           <ul>
             {activities.map((a) => (
               <li key={a.id} className="activity-item">
                 <span className="activity-time">{formatTime(a.created_at)}</span>
                 <span className="activity-content">
-                  <strong className={`name-by-role name-role-${a.user_role || 'user'}`}>{a.username || 'Unknown'}</strong>{' '}
-                  {ACTION_LABELS[a.action] || a.action}{' '}
-                  {ENTITY_LABELS[a.entity_type] || a.entity_type}
+                  <strong className={`name-by-role name-role-${a.user_role || 'user'}`}>{a.username || t('activity.unknown')}</strong>{' '}
+                  {label('activity.action', a.action)}{' '}
+                  {label('activity.entity', a.entity_type)}
                   {a.entity_id && ` #${a.entity_id}`}
-                  {a.location_name && ` in ${a.location_name}`}
+                  {a.location_name && ` ${t('activity.in', { name: a.location_name })}`}
                   {formatDetails(a) && ` — ${formatDetails(a)}`}
                 </span>
               </li>

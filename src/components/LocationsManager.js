@@ -1,24 +1,25 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchLocations, createLocation, updateLocation, deleteLocation } from '../api/locationApi';
 import { fetchPlaces, createPlace, updatePlace, deletePlace } from '../api/placeApi';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../i18n';
 
 function LocationsManager({ onError }) {
   const { user, isAdmin, isViewer } = useAuth();
+  const { t } = useI18n();
   const [locations, setLocations] = useState([]);
   const [placesByLoc, setPlacesByLoc] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [expandedLocId, setExpandedLocId] = useState(null);
   const [newLocationName, setNewLocationName] = useState('');
   const [editingLocation, setEditingLocation] = useState(null);
   const [newPlaceName, setNewPlaceName] = useState({});
   const [editingPlace, setEditingPlace] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const visibleLocations = isAdmin
+  const visibleLocations = useMemo(() => (isAdmin
     ? locations
-    : locations.filter((l) => l.id === user?.location_id);
+    : locations.filter((l) => l.id === user?.location_id)), [isAdmin, locations, user?.location_id]);
 
   const loadLocations = useCallback(async () => {
     try {
@@ -48,7 +49,7 @@ function LocationsManager({ onError }) {
 
   useEffect(() => {
     visibleLocations.forEach((l) => loadPlaces(l.id));
-  }, [locations.length, user?.location_id]);
+  }, [visibleLocations, loadPlaces]);
 
   const handleAddLocation = async (e) => {
     e.preventDefault();
@@ -93,7 +94,7 @@ function LocationsManager({ onError }) {
   };
 
   const handleDeleteLocation = async (id) => {
-    if (!window.confirm('Delete this location and all its places?')) return;
+    if (!window.confirm(t('locations.confirmDelete'))) return;
     try {
       setError(null);
       await deleteLocation(id);
@@ -147,7 +148,7 @@ function LocationsManager({ onError }) {
   };
 
   const handleDeletePlace = async (place) => {
-    if (!window.confirm(`Delete place "${place.name}"?`)) return;
+    if (!window.confirm(t('locations.confirmDeletePlace', { name: place.name }))) return;
     try {
       setError(null);
       await deletePlace(place.id);
@@ -159,14 +160,14 @@ function LocationsManager({ onError }) {
   };
 
   if (loading) {
-    return <p className="empty-message">Loading...</p>;
+    return <p className="empty-message">{t('common.loading')}</p>;
   }
 
   return (
     <div className="locations-manager">
-      <h3>Locations & Places</h3>
+      <h3>{t('locations.title')}</h3>
       <p className="locations-subtitle">
-        {isAdmin ? 'Create locations and manage places within each.' : 'Manage places in your location.'}
+        {isAdmin ? t('locations.subtitleAdmin') : t('locations.subtitle')}
       </p>
 
       {error && (
@@ -182,14 +183,14 @@ function LocationsManager({ onError }) {
               type="text"
               value={newLocationName}
               onChange={(e) => setNewLocationName(e.target.value)}
-              placeholder={editingLocation ? 'New name' : 'New location name'}
+              placeholder={editingLocation ? t('locations.newName') : t('locations.newLocation')}
             />
             <button type="submit" className="add-btn" disabled={saving}>
-              {editingLocation ? 'Save' : 'Add Location'}
+              {editingLocation ? t('common.save') : t('locations.add')}
             </button>
             {editingLocation && (
               <button type="button" className="cancel-btn" onClick={() => { setEditingLocation(null); setNewLocationName(''); }}>
-                Cancel
+                {t('common.cancel')}
               </button>
             )}
           </form>
@@ -199,7 +200,7 @@ function LocationsManager({ onError }) {
       <div className="locations-list">
         {visibleLocations.length === 0 ? (
           <p className="empty-message">
-            {isAdmin ? 'No locations yet. Add one above.' : 'You have no location assigned.'}
+            {isAdmin ? t('locations.empty') : t('locations.noneAssigned')}
           </p>
         ) : (
           visibleLocations.map((loc) => (
@@ -209,9 +210,9 @@ function LocationsManager({ onError }) {
                 {isAdmin && (
                   <div>
                     <button type="button" className="edit-btn" onClick={() => { handleEditLocation(loc); setNewLocationName(loc.name); }}>
-                      Edit
+                      {t('common.edit')}
                     </button>
-                    <button type="button" className="delete-btn-small" onClick={() => handleDeleteLocation(loc.id)}>
+                    <button type="button" className="delete-btn-small" onClick={() => handleDeleteLocation(loc.id)} aria-label={t('locations.deleteNamed', { name: loc.name })}>
                       ×
                     </button>
                   </div>
@@ -224,9 +225,9 @@ function LocationsManager({ onError }) {
                       type="text"
                       value={newPlaceName[loc.id] || ''}
                       onChange={(e) => { const { value } = e.target; setNewPlaceName((p) => ({ ...p, [loc.id]: value })); }}
-                      placeholder="New place name"
+                      placeholder={t('locations.newPlace')}
                     />
-                    <button type="submit" className="add-btn" disabled={saving}>Add Place</button>
+                    <button type="submit" className="add-btn" disabled={saving}>{t('locations.addPlace')}</button>
                   </form>
                 )}
                 <ul className="places-list">
@@ -239,9 +240,9 @@ function LocationsManager({ onError }) {
                             value={newPlaceName[p.id] ?? p.name}
                             onChange={(e) => { const { value } = e.target; setNewPlaceName((prev) => ({ ...prev, [p.id]: value })); }}
                           />
-                          <button type="submit" className="edit-btn" disabled={saving}>Save</button>
+                          <button type="submit" className="edit-btn" disabled={saving}>{t('common.save')}</button>
                           <button type="button" className="cancel-btn" onClick={() => { setEditingPlace(null); setNewPlaceName({}); }}>
-                            Cancel
+                            {t('common.cancel')}
                           </button>
                         </form>
                       ) : (
@@ -249,8 +250,8 @@ function LocationsManager({ onError }) {
                           <span>{p.name}</span>
                           {!isViewer && (
                             <div>
-                              <button type="button" className="edit-btn" onClick={() => handleEditPlace(p)}>Edit</button>
-                              <button type="button" className="delete-btn-small" onClick={() => handleDeletePlace(p)}>×</button>
+                              <button type="button" className="edit-btn" onClick={() => handleEditPlace(p)}>{t('common.edit')}</button>
+                              <button type="button" className="delete-btn-small" onClick={() => handleDeletePlace(p)} aria-label={t('locations.deletePlaceNamed', { name: p.name })}>×</button>
                             </div>
                           )}
                         </>

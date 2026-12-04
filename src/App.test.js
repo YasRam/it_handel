@@ -8,6 +8,7 @@ import React from 'react';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AuthProvider } from './context/AuthContext';
+import { I18nProvider } from './i18n';
 import App from './App';
 
 // Wrapper so App has AuthProvider (useAuth requires it)
@@ -460,5 +461,28 @@ describe('Device card expand/collapse', () => {
       const collapsed = screen.getAllByRole('button', { name: /collapse device details/i, hidden: true });
       expect(collapsed.length).toBeGreaterThan(0);
     });
+  });
+});
+
+describe('Language', () => {
+  afterEach(() => window.localStorage.clear());
+
+  it('switches the whole app to Arabic (RTL) and back', async () => {
+    mockFetchForApp({ todos: [], devices: [], deviceTypes: [] });
+    render(
+      <I18nProvider>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </I18nProvider>
+    );
+    await waitFor(() => expect(screen.getByPlaceholderText(/what needs to be done/i)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'العربية' }));
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('dir', 'rtl'));
+    expect(screen.getByPlaceholderText('ما المطلوب عمله؟')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'خرائط الأدوار' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'English' }));
+    await waitFor(() => expect(document.documentElement).toHaveAttribute('dir', 'ltr'));
+    expect(screen.getByPlaceholderText(/what needs to be done/i)).toBeInTheDocument();
   });
 });

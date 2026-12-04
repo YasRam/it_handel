@@ -1,8 +1,11 @@
 import React from 'react';
 import { useDraggable } from '@dnd-kit/core';
+import { useI18n } from '../i18n';
 
 function TodoItem({ todo, onMove, onDelete, columnIndex, columns, isAdmin, isProvider, isViewer }) {
   const canEdit = !isViewer;
+  const { t, lang } = useI18n();
+  const locale = lang === 'ar' ? 'ar-EG' : undefined;
   const showLegend = isAdmin || isProvider;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: todo.id,
@@ -32,10 +35,10 @@ function TodoItem({ todo, onMove, onDelete, columnIndex, columns, isAdmin, isPro
   const formatLastDate = (todo) => {
     if (todo.completed_at) {
       const d = new Date(todo.completed_at);
-      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
     }
     const today = new Date();
-    return today.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return today.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
   };
 
   const duration = formatDuration(todo);
@@ -54,15 +57,15 @@ function TodoItem({ todo, onMove, onDelete, columnIndex, columns, isAdmin, isPro
             {todo.location_name && <small className="todo-location">{todo.location_name}</small>}
             {todo.created_by_name && (
               <small>
-                {' by '}
+                {` ${t('todo.by')} `}
                 <span className={`name-by-role name-role-${todo.created_by_role || 'user'}`}>{todo.created_by_name}</span>
               </small>
             )}
           </span>
         )}
         <span className="todo-times">
-          {duration && <small title="Duration">⏱ {duration}</small>}
-          {lastDate && <small title={todo.completed_at ? 'Completed' : 'Active'}>{todo.completed_at ? '✓' : '◉'} {lastDate}</small>}
+          {duration && <small title={t('todo.duration')}>⏱ {duration}</small>}
+          {lastDate && <small title={todo.completed_at ? t('todo.completed') : t('todo.active')}>{todo.completed_at ? '✓' : '◉'} {lastDate}</small>}
         </span>
       </div>
       {canEdit && (
@@ -72,7 +75,7 @@ function TodoItem({ todo, onMove, onDelete, columnIndex, columns, isAdmin, isPro
               type="button"
               onClick={() => onMove(todo.id, columns[columnIndex - 1].key)}
               className="move-btn"
-              aria-label={`Move to ${columns[columnIndex - 1].title}`}
+              aria-label={t('todo.moveTo', { name: columns[columnIndex - 1].title })}
             >
               ←
             </button>
@@ -82,7 +85,7 @@ function TodoItem({ todo, onMove, onDelete, columnIndex, columns, isAdmin, isPro
               type="button"
               onClick={() => onMove(todo.id, columns[columnIndex + 1].key)}
               className="move-btn"
-              aria-label={`Move to ${columns[columnIndex + 1].title}`}
+              aria-label={t('todo.moveTo', { name: columns[columnIndex + 1].title })}
             >
               →
             </button>
@@ -91,7 +94,7 @@ function TodoItem({ todo, onMove, onDelete, columnIndex, columns, isAdmin, isPro
             type="button"
             onClick={() => onDelete(todo.id)}
             className="delete-btn"
-            aria-label={`Delete "${todo.text}"`}
+            aria-label={t('todo.delete', { name: todo.text })}
           >
             ×
           </button>
