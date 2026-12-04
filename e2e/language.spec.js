@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const { login, openTab, TABS } = require('./helpers');
 
 // Words allowed to stay in Latin letters inside the Arabic UI (brands, file formats, data).
-const ALLOWED_LATIN = /^(TaskFlow|Excel|PDF|Word|UPS|IP|DVR|NVR|Wi-Fi|PNG|JPEG|WebP|MB|English|admin|provider|user|viewer|Main|Office|Floor|npm|start|server|Ctrl|Shift|Z|GB|DDR4|SSD|HDD|e2e|x|map|Security)$/i;
+const ALLOWED_LATIN = /^(TaskFlow|Excel|PDF|Word|zip|json|UPS|IP|DVR|NVR|Wi-Fi|PNG|JPEG|WebP|MB|English|admin|provider|user|viewer|Main|Office|Floor|npm|start|server|Ctrl|Shift|Z|GB|DDR4|SSD|HDD|e2e|x|map|Security)$/i;
 
 async function visibleText(page) {
   return page.evaluate(() => {
@@ -42,11 +42,16 @@ test.describe('language', () => {
       await openTab(page, tab);
       await page.waitForLoadState('networkidle');
       const texts = await visibleText(page);
+      // Names typed by users (locations, places, maps, devices) are data, not UI text.
+      const data = await Promise.all(['/api/locations', '/api/places', '/api/maps', '/api/devices', '/api/users']
+        .map(async (u) => (await page.request.get(u)).json()));
+      const dataWords = new Set(data.flat().flatMap((r) => [r.name, r.label, r.model, r.username, r.location_name, r.place_name])
+        .filter(Boolean).flatMap((v) => String(v).split(/\s+/)));
       const rawKeys = texts.filter((t) => /^[a-z]+(\.[a-zA-Z_& /]+)+$/.test(t));
       expect(rawKeys, 'translation keys shown instead of text').toEqual([]);
       const english = texts
         .flatMap((t) => t.split(/[\s/:·—()،,"'«»+✓×→←▶▼⏱◉•|-]+/))
-        .filter((w) => /^[A-Za-z]{2,}$/.test(w) && !ALLOWED_LATIN.test(w));
+        .filter((w) => /^[A-Za-z]{2,}$/.test(w) && !ALLOWED_LATIN.test(w) && !dataWords.has(w));
       expect([...new Set(english)], 'English words in the Arabic UI').toEqual([]);
     });
   }

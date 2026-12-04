@@ -10,6 +10,7 @@
     "import:maps": "node scripts/import-floor-maps.js"
   },
   "dependencies": {
+    "adm-zip": "^0.6.1",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^11.6.0",
     "better-sqlite3-session-store": "^0.1.0",

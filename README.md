@@ -63,15 +63,17 @@ In development, demo users are created on first run: `admin/admin123`, `provider
 
 ### Importing existing maps (private data)
 
-Building layouts are sensitive, so they are **not** kept in this repository. To import maps prepared
-elsewhere, put the folder (with `data.json` and the images) in `server/seed-private/floor-maps`
-(git-ignored) and run:
+Building layouts are sensitive, so they are **not** kept in this repository. A maps package is a `.zip`
+with `data.json` and the drawings (for example the hospital plans prepared from the PDF). Import it
+either way:
 
-```bash
-cd server && npm run import:maps            # or: node scripts/import-floor-maps.js /path/to/folder
-```
+- **From the app (admin):** Floor Maps → **Import maps (.zip)**.
+- **From the command line:** `cd server && npm run import:maps -- /path/to/package.zip` (a folder works
+  too; the default is the git-ignored `server/seed-private/floor-maps`).
 
-Each building becomes a location and each map a place. Re-running skips places that already have a map.
+Each building becomes a location and each map a place with its devices. The whole package is checked
+first (images by content, positions, device types, no paths outside the package, size limits) and
+nothing is saved if anything is wrong. Importing the same package again skips maps that already exist.
 
 ## Security notes
 

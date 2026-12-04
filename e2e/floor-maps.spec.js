@@ -163,3 +163,25 @@ test('export in Arabic keeps Arabic text', async ({ page }) => {
   expect(xml).toContain('الأجهزة');
   expect(xml).toContain('w:bidi');
 });
+
+test('admin imports a maps package (.zip) from the UI', async ({ page }) => {
+  const JSZip = require('jszip');
+  const zip = new JSZip();
+  zip.file('floor-maps/data.json', JSON.stringify({
+    maps: [{ id: 'a', name: 'Imported floor', building: 'E2E Imported building', floor: '2', img: 'maps/a.png' }],
+    devices: [{ mapId: 'a', type: 'pc', x: 0.3, y: 0.3 }, { mapId: 'a', type: 'cam', x: 0.6, y: 0.4 }],
+  }));
+  zip.file('floor-maps/maps/a.png', fs.readFileSync(PLAN));
+  const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+
+  await login(page, 'admin');
+  await openTab(page, 'maps');
+  await page.locator('.fm-import input[type="file"]').setInputFiles({ name: 'maps.zip', mimeType: 'application/zip', buffer });
+  await expect(page.locator('.fm-toast')).toContainText('Imported 1 map(s) and 2 device(s)');
+  await page.locator('.fm-maps button', { hasText: 'Imported floor' }).click();
+  await expect(page.locator('.fm-pin')).toHaveCount(2);
+
+  // Importing the same package again skips the existing map.
+  await page.locator('.fm-import input[type="file"]').setInputFiles({ name: 'maps.zip', mimeType: 'application/zip', buffer });
+  await expect(page.locator('.fm-toast')).toContainText('1 existing map(s) skipped');
+});
