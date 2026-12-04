@@ -11,6 +11,8 @@ const { canAccessLocation, canAccessDevice } = require('../lib/access');
 const { logActivity } = require('../lib/activity');
 const { PERMISSIONS, selectMap, mapPermission, atLeast } = require('../lib/mapAccess');
 const { requireAuth, requireRole, requireWriter } = require('../middleware/auth');
+const { importMaps } = require('../lib/importMaps');
+const { openPackage } = require('../lib/mapsPackage');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -164,6 +166,22 @@ router.post('/', requireWriter, acceptImage, (req, res) => {
   const map = selectMap.get(id);
   res.status(201).json(publicMap(map, mapPermission(req.user, map)));
 });
+
+// Admin: import a whole maps package (.zip with data.json + drawings), e.g. prepared from PDF plans.
+const packageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024, files: 1, fields: 5 } });
+router.post('/import', requireRole('admin'), (req, res, next) => packageUpload.single('package')(req, res, (err) => {
+  if (err instanceof multer.MulterError) return next(badRequest(err.code === 'LIMIT_FILE_SIZE' ? 'Package is too large' : 'Invalid upload'));
+  if (err) return next(err);
+  if (!req.file) return next(badRequest('A .zip package is required'));
+  try {
+    const pkg = openPackage(req.file.buffer);
+    const result = importMaps(pkg.data, pkg.read, { userId: req.user.id });
+    logActivity(req.user.id, 'import', 'floor_map', null, null, { maps: result.maps, devices: result.devices });
+    res.status(201).json(result);
+  } catch (e) {
+    next(e);
+  }
+}));
 
 router.get('/:id', (req, res) => {
   const { map, permission } = loadMap(req, 'view');

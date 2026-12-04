@@ -21,6 +21,7 @@ export const fetchMap = (id) => call(`/maps/${id}`, { fallback: 'Failed to load 
 export const createMap = (form) => call('/maps', { method: 'POST', form, fallback: 'Failed to add map' });
 export const updateMap = (id, body) => call(`/maps/${id}`, { method: 'PATCH', body, fallback: 'Failed to save map' });
 export const deleteMap = (id) => call(`/maps/${id}`, { method: 'DELETE', fallback: 'Failed to delete map' });
+export const importMapsPackage = (form) => call('/maps/import', { method: 'POST', form, fallback: 'Failed to import maps' });
 export const fetchMapAccess = (id) => call(`/maps/${id}/access`, { fallback: 'Failed to load access' });
 export const saveMapAccess = (id, grants) => call(`/maps/${id}/access`, { method: 'PUT', body: { grants }, fallback: 'Failed to save access' });
 export const savePositions = (id, positions) => call(`/maps/${id}/positions`, { method: 'PATCH', body: { positions }, fallback: 'Failed to move devices' });

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../context/AuthContext';
 import { useI18n, typeLabel } from '../../i18n';
 import {
-  fetchMaps, fetchMap, fetchMapImageUrl, createMap, updateMap, deleteMap, saveMapAccess,
+  fetchMaps, fetchMap, fetchMapImageUrl, createMap, importMapsPackage, updateMap, deleteMap, saveMapAccess,
   savePositions, createMapDevice, updateMapDevice, createComponent, updateComponent, deleteComponent,
 } from '../../api/mapApi';
 import { fetchDeviceTypes } from '../../api/deviceTypeApi';
@@ -271,6 +271,24 @@ function FloorMaps({ onError }) {
     }
   };
 
+  const importInput = useRef(null);
+  const runImport = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('package', file);
+      const r = await importMapsPackage(form);
+      await loadMaps();
+      say(t('maps.imported', { maps: r.maps, devices: r.devices }) + (r.skipped.length ? ` ${t('maps.importSkipped', { n: r.skipped.length })}` : ''));
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+      if (importInput.current) importInput.current.value = '';
+    }
+  };
+
   const runExport = async (kind) => {
     if (!data || !imageUrl) return;
     setBusy(true);
@@ -332,7 +350,15 @@ function FloorMaps({ onError }) {
           ))}
           {!maps.length && <span className="fm-muted">{t('maps.noMaps')}</span>}
         </nav>
-        {!isViewer && <button type="button" className="add-btn" onClick={openAddMap}>+ {t('maps.addMap')}</button>}
+        <div className="fm-row" style={{ marginBlockStart: 0 }}>
+          {isAdmin && (
+            <label className="cancel-btn fm-import" title={t('maps.importHint')}>
+              {t('maps.import')}
+              <input ref={importInput} type="file" accept=".zip,application/zip" hidden disabled={busy} onChange={(e) => runImport(e.target.files[0])} />
+            </label>
+          )}
+          {!isViewer && <button type="button" className="add-btn" onClick={openAddMap}>+ {t('maps.addMap')}</button>}
+        </div>
       </div>
 
       {map && (
