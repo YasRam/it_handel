@@ -1,35 +1,37 @@
 import React from 'react';
 import { DEVICE_STATUSES } from '../constants';
+import { useI18n, typeLabel } from '../i18n';
 
 function DeviceFilter({ typeFilter, locationFilter, placeFilter, statusFilter, deviceTypes, locations, places, onTypeChange, onLocationChange, onPlaceChange, onStatusChange, isAdmin }) {
   const types = deviceTypes || [];
   const locs = locations || [];
   const placeOpts = places || [];
+  const { t } = useI18n();
 
   return (
     <div className="device-filter">
       <label>
-        Filter by type
+        {t('filter.byType')}
         <select
           value={typeFilter}
           onChange={(e) => onTypeChange(e.target.value)}
-          aria-label="Filter by type"
+          aria-label={t('filter.byType')}
         >
-          <option value="">All types</option>
-          {types.map((t) => (
-            <option key={t.id} value={t.name}>{t.name}</option>
+          <option value="">{t('filter.allTypes')}</option>
+          {types.map((dt) => (
+            <option key={dt.id} value={dt.name}>{typeLabel(t, dt.name)}</option>
           ))}
         </select>
       </label>
       {isAdmin && locs.length > 0 && (
         <label>
-          Filter by location
+          {t('filter.byLocation')}
           <select
             value={locationFilter}
             onChange={(e) => onLocationChange(e.target.value)}
-            aria-label="Filter by location"
+            aria-label={t('filter.byLocation')}
           >
-            <option value="">All locations</option>
+            <option value="">{t('filter.allLocations')}</option>
             {locs.map((loc) => (
               <option key={loc.id} value={loc.id}>{loc.name}</option>
             ))}
@@ -38,13 +40,13 @@ function DeviceFilter({ typeFilter, locationFilter, placeFilter, statusFilter, d
       )}
       {!isAdmin && placeOpts.length > 0 && (
         <label>
-          Filter by place
+          {t('filter.byPlace')}
           <select
             value={placeFilter}
             onChange={(e) => onPlaceChange(e.target.value)}
-            aria-label="Filter by place"
+            aria-label={t('filter.byPlace')}
           >
-            <option value="">All places</option>
+            <option value="">{t('filter.allPlaces')}</option>
             {placeOpts.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -52,15 +54,15 @@ function DeviceFilter({ typeFilter, locationFilter, placeFilter, statusFilter, d
         </label>
       )}
       <label>
-        Filter by status
+        {t('filter.byStatus')}
         <select
           value={statusFilter}
           onChange={(e) => onStatusChange(e.target.value)}
-          aria-label="Filter by status"
+          aria-label={t('filter.byStatus')}
         >
-          <option value="">All statuses</option>
+          <option value="">{t('filter.allStatuses')}</option>
           {DEVICE_STATUSES.map((s) => (
-            <option key={s.value} value={s.value}>{s.label}</option>
+            <option key={s.value} value={s.value}>{t(`status.${s.value}`)}</option>
           ))}
         </select>
       </label>

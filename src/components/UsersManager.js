@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchUsers, createUser, updateUser, deleteUser } from '../api/userApi';
 import { fetchLocations } from '../api/locationApi';
+import { useI18n } from '../i18n';
 
 function UsersManager({ onError }) {
   const [users, setUsers] = useState([]);
@@ -10,6 +11,7 @@ function UsersManager({ onError }) {
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [form, setForm] = useState({ username: '', password: '', role: 'user', location_id: '' });
+  const { t } = useI18n();
   const [saving, setSaving] = useState(false);
   const [locationFilter, setLocationFilter] = useState('');
 
@@ -83,7 +85,7 @@ function UsersManager({ onError }) {
         await updateUser(editingUser.id, payload);
       } else {
         if (!form.password.trim()) {
-          setError('Password is required for new user');
+          setError(t('users.passwordRequired'));
           setSaving(false);
           return;
         }
@@ -100,7 +102,7 @@ function UsersManager({ onError }) {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this user?')) return;
+    if (!window.confirm(t('users.confirmDelete'))) return;
     try {
       setError(null);
       await deleteUser(id);
@@ -113,17 +115,17 @@ function UsersManager({ onError }) {
   };
 
   if (loading) {
-    return <p className="empty-message">Loading users...</p>;
+    return <p className="empty-message">{t('users.loading')}</p>;
   }
 
   return (
     <div className="users-manager">
       <div className="users-header">
-        <h3>Users</h3>
-        <p className="users-subtitle">Manage user accounts. Role is view-only for non-admins.</p>
+        <h3>{t('nav.users')}</h3>
+        <p className="users-subtitle">{t('users.subtitle')}</p>
         {!showForm && (
           <button type="button" className="add-btn" onClick={handleCreate}>
-            + Add User
+            + {t('users.add')}
           </button>
         )}
       </div>
@@ -131,9 +133,9 @@ function UsersManager({ onError }) {
       {locations.length > 1 && (
         <div className="users-filter">
           <label>
-            Filter by location
+            {t('filter.byLocation')}
             <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)}>
-              <option value="">All locations</option>
+              <option value="">{t('filter.allLocations')}</option>
               {locations.map((l) => (
                 <option key={l.id} value={l.id}>{l.name}</option>
               ))}
@@ -152,33 +154,33 @@ function UsersManager({ onError }) {
         <form key={editingUser?.id ?? 'new'} onSubmit={handleSubmit} className="user-form device-form">
           <div className="form-row">
             <label>
-              Username <span className="required">*</span>
+              {t('login.username')} <span className="required">*</span>
               <input
                 type="text"
                 value={form.username}
-                onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
-                placeholder="username"
+                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, username: value })); }}
+                placeholder={t('users.usernameHint')}
                 required
               />
             </label>
             {!editingUser && (
               <label>
-                Password <span className="required">*</span>
+                {t('login.password')} <span className="required">*</span>
                 <input
                   type="password"
                   value={form.password}
-                  onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                  onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, password: value })); }}
                   placeholder="••••••••"
                 />
               </label>
             )}
             {editingUser && (
               <label>
-                New password (leave blank to keep)
+                {t('users.newPassword')}
                 <input
                   type="password"
                   value={form.password}
-                  onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                  onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, password: value })); }}
                   placeholder="••••••••"
                 />
               </label>
@@ -186,24 +188,24 @@ function UsersManager({ onError }) {
           </div>
           <div className="form-row">
             <label>
-              Role
+              {t('users.role')}
               <select
                 value={form.role || 'user'}
                 onChange={(e) => setForm((p) => ({ ...p, role: e.target.value || 'user' }))}
               >
-                <option value="user">user</option>
-                <option value="admin">admin</option>
-                <option value="provider">provider</option>
-                <option value="viewer">viewer</option>
+                <option value="user">{t('role.user')}</option>
+                <option value="admin">{t('role.admin')}</option>
+                <option value="provider">{t('role.provider')}</option>
+                <option value="viewer">{t('role.viewer')}</option>
               </select>
             </label>
             <label>
-              Location
+              {t('common.location')}
               <select
                 value={form.location_id}
-                onChange={(e) => setForm((p) => ({ ...p, location_id: e.target.value }))}
+                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, location_id: value })); }}
               >
-                <option value="">None</option>
+                <option value="">{t('common.none')}</option>
                 {locations.map((l) => (
                   <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
@@ -212,10 +214,10 @@ function UsersManager({ onError }) {
           </div>
           <div className="form-actions">
             <button type="submit" className="add-btn" disabled={saving}>
-              {editingUser ? 'Save' : 'Add User'}
+              {editingUser ? t('common.save') : t('users.add')}
             </button>
             <button type="button" className="cancel-btn" onClick={resetForm} disabled={saving}>
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         </form>
@@ -225,23 +227,23 @@ function UsersManager({ onError }) {
         <table className="device-types-table">
           <thead>
             <tr>
-              <th>Username</th>
-              <th>Role</th>
-              <th>Location</th>
-              <th>Actions</th>
+              <th>{t('login.username')}</th>
+              <th>{t('users.role')}</th>
+              <th>{t('common.location')}</th>
+              <th>{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
                 <td>{u.username}</td>
-                <td><span className="role-badge-inline">{u.role}</span></td>
+                <td><span className="role-badge-inline">{t(`role.${u.role}`)}</span></td>
                 <td>{u.location_name || '—'}</td>
                 <td>
-                  <button type="button" className="edit-btn" onClick={() => handleEdit(u)}>
-                    Edit
+                  <button type="button" className="edit-btn" onClick={() => handleEdit(u)} aria-label={t('users.editNamed', { name: u.username })}>
+                    {t('common.edit')}
                   </button>
-                  <button type="button" className="delete-btn-small" onClick={() => handleDelete(u.id)}>
+                  <button type="button" className="delete-btn-small" onClick={() => handleDelete(u.id)} aria-label={t('users.deleteNamed', { name: u.username })}>
                     ×
                   </button>
                 </td>

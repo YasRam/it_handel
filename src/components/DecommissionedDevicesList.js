@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchDecommissionedDevices } from '../api/deviceApi';
 import { fetchLocations } from '../api/locationApi';
+import { useI18n, typeLabel } from '../i18n';
 
 function DecommissionedDevicesList({ onError, isAdmin }) {
   const [devices, setDevices] = useState([]);
   const [locations, setLocations] = useState([]);
   const [locationFilter, setLocationFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const { t, lang } = useI18n();
 
   const load = useCallback(async () => {
     try {
@@ -39,22 +41,22 @@ function DecommissionedDevicesList({ onError, isAdmin }) {
   const formatDate = (d) => {
     if (!d) return '—';
     try {
-      return new Date(d).toLocaleDateString();
+      return new Date(d).toLocaleDateString(lang === 'ar' ? 'ar-EG' : undefined);
     } catch {
       return d;
     }
   };
 
-  if (loading) return <p className="empty-message">Loading...</p>;
+  if (loading) return <p className="empty-message">{t('common.loading')}</p>;
 
   return (
     <div className="decommissioned-list">
       {isAdmin && locations.length > 1 && (
         <div className="decommissioned-filter">
           <label>
-            Filter by location
+            {t('filter.byLocation')}
             <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)}>
-              <option value="">All locations</option>
+              <option value="">{t('filter.allLocations')}</option>
               {locations.map((l) => (
                 <option key={l.id} value={l.id}>{l.name}</option>
               ))}
@@ -63,28 +65,28 @@ function DecommissionedDevicesList({ onError, isAdmin }) {
         </div>
       )}
       {devices.length === 0 ? (
-        <p className="empty-message">No decommissioned devices.</p>
+        <p className="empty-message">{t('decom.none')}</p>
       ) : (
     <div className="device-list">
       <div className="device-types-table-wrapper">
         <table className="device-types-table device-table">
           <thead>
             <tr>
-              <th>Type</th>
-              <th>Model</th>
-              <th>Serial</th>
-              <th>User</th>
-              <th>Location</th>
-              <th>Technical Condition</th>
-              <th>Reason</th>
-              <th>Details</th>
-              <th>Date</th>
+              <th>{t('devices.type')}</th>
+              <th>{t('devices.model')}</th>
+              <th>{t('devices.serial')}</th>
+              <th>{t('devices.user')}</th>
+              <th>{t('common.location')}</th>
+              <th>{t('decom.condition')}</th>
+              <th>{t('decom.reasonShort')}</th>
+              <th>{t('decom.details')}</th>
+              <th>{t('common.date')}</th>
             </tr>
           </thead>
           <tbody>
             {devices.map((d) => (
               <tr key={d.id}>
-                <td>{d.type}</td>
+                <td>{typeLabel(t, d.type)}</td>
                 <td>{d.model || '—'}</td>
                 <td>{d.serial_number || '—'}</td>
                 <td>{d.user || '—'}</td>

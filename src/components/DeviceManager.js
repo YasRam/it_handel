@@ -9,9 +9,11 @@ import DeviceFilter from './DeviceFilter';
 import DeviceExcelActions from './DeviceExcelActions';
 import DecommissioningForm from './DecommissioningForm';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../i18n';
 
 function DeviceManager({ onError, isAdmin, readOnly = false }) {
   const { user } = useAuth();
+  const { t } = useI18n();
   const [devices, setDevices] = useState([]);
   const [deviceTypes, setDeviceTypes] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -126,7 +128,7 @@ function DeviceManager({ onError, isAdmin, readOnly = false }) {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this device?')) return;
+    if (!window.confirm(t('devices.confirmDelete'))) return;
     try {
       await deleteDevice(id);
       setDevices((prev) => prev.filter((d) => d.id !== id));
@@ -165,13 +167,13 @@ function DeviceManager({ onError, isAdmin, readOnly = false }) {
   };
 
   if (loading) {
-    return <p className="empty-message">Loading devices...</p>;
+    return <p className="empty-message">{t('devices.loading')}</p>;
   }
 
   return (
     <div className="device-manager">
       <div className="device-header">
-        <h2>Devices</h2>
+        <h2>{t('nav.devices')}</h2>
         <DeviceFilter
           typeFilter={typeFilter}
           locationFilter={locationFilter}
@@ -198,7 +200,7 @@ function DeviceManager({ onError, isAdmin, readOnly = false }) {
             className="add-btn"
             onClick={() => setShowForm(true)}
           >
-            + Add Device
+            + {t('device.add')}
           </button>
         )}
       </div>
@@ -228,7 +230,7 @@ function DeviceManager({ onError, isAdmin, readOnly = false }) {
                 ? () => setEditingDevice(null)
                 : () => setShowForm(false)
             }
-            submitLabel={editingDevice ? 'Save' : 'Add Device'}
+            submitLabel={editingDevice ? t('common.save') : t('device.add')}
             placeRequired={!isAdmin}
           />
         </div>
@@ -251,7 +253,7 @@ function DeviceManager({ onError, isAdmin, readOnly = false }) {
         onMovePlace={readOnly ? undefined : handleMovePlace}
         onDelete={handleDelete}
         canDelete={isAdmin}
-        decommissionLabel={isAdmin ? 'Decommission' : 'Request Decommission'}
+        decommissionLabel={isAdmin ? t('devices.decommission') : t('devices.requestDecommission')}
         places={places}
         locations={locations}
       />

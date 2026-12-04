@@ -1,5 +1,6 @@
 import React from 'react';
 import { DEVICE_STATUSES } from '../constants';
+import { useI18n, typeLabel } from '../i18n';
 
 const emptyDevice = {
   type: '',
@@ -13,19 +14,26 @@ const emptyDevice = {
   notes: '',
 };
 
-function DeviceForm({ device, deviceTypes, locations = [], places = [], onSubmit, onCancel, submitLabel = 'Add Device', placeRequired = true }) {
+function DeviceForm({ device, deviceTypes, locations = [], places = [], onSubmit, onCancel, submitLabel, placeRequired = true }) {
+  const { t } = useI18n();
   const [form, setForm] = React.useState(() => ({
     ...emptyDevice,
     ...(device || {}),
     place_id: device?.place_id ? String(device.place_id) : '',
   }));
 
+  // Reset the form only when switching to another device (not on every parent re-render).
+  const deviceKey = device?.id ?? 'new';
+  const deviceRef = React.useRef(device);
+  deviceRef.current = device;
   React.useEffect(() => {
-    setForm(device ? { ...emptyDevice, ...device, place_id: device.place_id ? String(device.place_id) : '' } : { ...emptyDevice });
-  }, [device?.id ?? 'new']);
+    const d = deviceRef.current;
+    setForm(d ? { ...emptyDevice, ...d, place_id: d.place_id ? String(d.place_id) : '' } : { ...emptyDevice });
+  }, [deviceKey]);
 
   const handleChange = (field) => (e) => {
-    setForm((prev) => ({ ...prev, [field]: e.target.value }));
+    const { value } = e.target;
+    setForm((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleSubmit = (e) => {
@@ -43,57 +51,57 @@ function DeviceForm({ device, deviceTypes, locations = [], places = [], onSubmit
     <form onSubmit={handleSubmit} className="device-form">
       <div className="form-row">
         <label>
-          Type <span className="required">*</span>
+          {t('device.type')} <span className="required">*</span>
           <select value={form.type} onChange={handleChange('type')} required>
-            <option value="">Select type</option>
-            {types.map((t) => (
-              <option key={t.id} value={t.name}>{t.name}</option>
+            <option value="">{t('device.selectType')}</option>
+            {types.map((dt) => (
+              <option key={dt.id} value={dt.name}>{typeLabel(t, dt.name)}</option>
             ))}
           </select>
         </label>
         <label>
-          User (optional)
+          {t('device.userOptional')}
           <input
             type="text"
             value={form.user}
             onChange={handleChange('user')}
-            placeholder="e.g. John Doe"
+            placeholder={t('device.userHint')}
           />
         </label>
       </div>
       <div className="form-row">
         <label>
-          Model
+          {t('device.model')}
           <input
             type="text"
             value={form.model}
             onChange={handleChange('model')}
-            placeholder="e.g. MacBook Pro 14"
+            placeholder={t('device.modelHint')}
           />
         </label>
         <label>
-          Serial Number
+          {t('device.serial')}
           <input
             type="text"
             value={form.serial_number}
             onChange={handleChange('serial_number')}
-            placeholder="Serial number"
+            placeholder={t('device.serialHint')}
           />
         </label>
       </div>
       <div className="form-row">
         <label>
-          Status
+          {t('device.status')}
           <select value={form.status} onChange={handleChange('status')}>
             {DEVICE_STATUSES.map((s) => (
-              <option key={s.value} value={s.value}>{s.label}</option>
+              <option key={s.value} value={s.value}>{t(`status.${s.value}`)}</option>
             ))}
           </select>
         </label>
         <label>
-          Place {placeRequired && <span className="required">*</span>}
+          {t('device.place')} {placeRequired && <span className="required">*</span>}
           <select value={form.place_id} onChange={handleChange('place_id')} required={placeRequired}>
-            <option value="">Select place</option>
+            <option value="">{t('device.selectPlace')}</option>
             {places.map((p) => (
               <option key={p.id} value={p.id}>
                 {locations.find((l) => l.id === p.location_id)?.name || ''} — {p.name}
@@ -104,7 +112,7 @@ function DeviceForm({ device, deviceTypes, locations = [], places = [], onSubmit
       </div>
       <div className="form-row">
         <label>
-          Purchase Date
+          {t('device.purchaseDate')}
           <input
             type="date"
             value={form.purchase_date}
@@ -113,19 +121,19 @@ function DeviceForm({ device, deviceTypes, locations = [], places = [], onSubmit
         </label>
       </div>
       <label className="form-full">
-        Notes
+        {t('device.notes')}
         <textarea
           value={form.notes}
           onChange={handleChange('notes')}
-          placeholder="Additional notes..."
+          placeholder={t('device.notesHint')}
           rows={3}
         />
       </label>
       <div className="form-actions">
-        <button type="submit" className="add-btn">{submitLabel}</button>
+        <button type="submit" className="add-btn">{submitLabel || t('device.add')}</button>
         {onCancel && (
           <button type="button" className="cancel-btn" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </button>
         )}
       </div>

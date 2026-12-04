@@ -33,3 +33,11 @@ yarn-error.log*
 # local tool config (may contain tokens) and AI chat summaries
 .autopilot.json
 /tmp
+
+# floor map drawings uploaded at runtime, and private seed data (building layouts are sensitive)
+/server/uploads
+/server/seed-private
+
+# end-to-end test output
+/test-results
+/playwright-report

@@ -7,7 +7,13 @@ decommissioning workflow.
 - **Task board**: Task / In Progress / Done columns with drag-and-drop. Users can also send *requests* to the IT team.
 - **Decommissioning**: users request it, providers/admins approve or reject; approved devices move to the
   decommissioned list.
+- **Arabic and English** interface (right-to-left in Arabic), switchable from the header.
 - **Excel import/export** of devices, and an **activity log** for admins.
+- **Floor maps**: upload the drawing of a place and pin its devices on it with icons. Devices are
+  *main* (PC, laptop, server: specifications + detachable components), *dependent* (printers, scanners,
+  cameras...: linked to the devices they serve) or *network* (router, switch, access point, internet
+  point...: internet sources). Multi-select and drag to move, move devices between maps, per-map access,
+  and export to **Excel, PDF or Word**.
 
 ## Roles
 
@@ -45,6 +51,28 @@ In development, demo users are created on first run: `admin/admin123`, `provider
 3. Serve the built frontend (`npm run build`) and the API over **HTTPS**. Session cookies are `Secure` in production.
 4. Demo users are **not** created in production. If an old database still has demo passwords, the server prints a warning at startup.
 
+## Floor maps
+
+- Open the **Floor Maps** tab, click **Add map**, pick a place and upload its drawing (PNG, JPEG or WebP,
+  up to 15 MB). Convert PDF drawings to images first.
+- Access to a map = the location rule (viewers read, other roles in the map's location edit), unless an
+  admin sets an explicit per-map permission under **Access** (this can also open a map to a user from
+  another location). Viewers are always read-only.
+- Drawings are stored in `server/uploads` (or `UPLOADS_DIR`), never committed, and only served to users
+  who can see the map.
+
+### Importing existing maps (private data)
+
+Building layouts are sensitive, so they are **not** kept in this repository. To import maps prepared
+elsewhere, put the folder (with `data.json` and the images) in `server/seed-private/floor-maps`
+(git-ignored) and run:
+
+```bash
+cd server && npm run import:maps            # or: node scripts/import-floor-maps.js /path/to/folder
+```
+
+Each building becomes a location and each map a place. Re-running skips places that already have a map.
+
 ## Security notes
 
 - Passwords are hashed with **bcrypt**. Old SHA-256 hashes from earlier versions still work and are upgraded to bcrypt on the user's next login.
@@ -76,7 +104,7 @@ To change the schema, append a new function to the `migrations` array.
 
 ## Tech stack
 
-- **Frontend:** React, @dnd-kit, xlsx
+- **Frontend:** React, @dnd-kit, read-excel-file / write-excel-file, jsPDF + html2canvas (PDF), docx (Word)
 - **Backend:** Express, express-session, bcryptjs, helmet, express-rate-limit
 - **Database:** SQLite (better-sqlite3), default file `server/todos.db` (not committed)
 

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { approveDecommissioning, requestDecommissioning } from '../api/deviceApi';
+import { useI18n } from '../i18n';
 
 function DecommissioningForm({ device, onSuccess, onCancel, onError, isAdmin }) {
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const { t } = useI18n();
   const [form, setForm] = useState({
     technical_condition: '',
     reason_for_decommissioning: '',
@@ -10,7 +12,8 @@ function DecommissioningForm({ device, onSuccess, onCancel, onError, isAdmin }) 
   });
 
   const handleChange = (field) => (e) => {
-    setForm((prev) => ({ ...prev, [field]: e.target.value }));
+    const { value } = e.target;
+    setForm((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleSubmit = async (e) => {
@@ -35,37 +38,37 @@ function DecommissioningForm({ device, onSuccess, onCancel, onError, isAdmin }) 
   if (submitSuccess) {
     return (
       <div className="decommissioning-form-container">
-        <p className="decommission-success-msg">Request submitted successfully. An admin will review it.</p>
+        <p className="decommission-success-msg">{t('decom.submitted')}</p>
       </div>
     );
   }
 
   return (
     <div className="decommissioning-form-container">
-      <h3>{isAdmin ? 'Approve Decommissioning' : 'Request Decommissioning'}</h3>
+      <h3>{isAdmin ? t('decom.approveTitle') : t('decom.requestTitle')}</h3>
       <p className="decommissioning-device-label">{deviceLabel}</p>
 
       <form onSubmit={handleSubmit} className="device-form">
         <label className="form-full">
-          Technical Condition
+          {t('decom.condition')}
           <textarea
             value={form.technical_condition}
             onChange={handleChange('technical_condition')}
-            placeholder="Describe the current technical condition of the equipment..."
+            placeholder={t('decom.conditionHint')}
             rows={3}
           />
         </label>
         <label className="form-full">
-          Reason for Decommissioning
+          {t('decom.reason')}
           <textarea
             value={form.reason_for_decommissioning}
             onChange={handleChange('reason_for_decommissioning')}
-            placeholder="Explain the reason for decommissioning..."
+            placeholder={t('decom.reasonHint')}
             rows={3}
           />
         </label>
         <label className="form-full">
-          Decommissioning Date
+          {t('decom.date')}
           <input
             type="date"
             value={form.decommissioning_date}
@@ -74,10 +77,10 @@ function DecommissioningForm({ device, onSuccess, onCancel, onError, isAdmin }) 
         </label>
         <div className="form-actions">
           <button type="submit" className="add-btn">
-            {isAdmin ? 'Approve Decommissioning' : 'Submit Request'}
+            {isAdmin ? t('decom.approveTitle') : t('decom.submit')}
           </button>
           <button type="button" className="cancel-btn" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       </form>

@@ -3,9 +3,11 @@ import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import TodoColumn from './TodoColumn';
 import TodoItem from './TodoItem';
 import { COLUMNS } from '../constants';
+import { useI18n } from '../i18n';
 
 function TodoBoard({ todos, onMove, onDelete, onDragEnd, isAdmin, isProvider, isViewer }) {
   const canEdit = !isViewer;
+  const { t } = useI18n();
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 8 },
@@ -22,7 +24,7 @@ function TodoBoard({ todos, onMove, onDelete, onDragEnd, isAdmin, isProvider, is
           <TodoColumn
             key={col.key}
             id={col.key}
-            title={col.title}
+            title={t(`todo.col.${col.key}`)}
             color={col.color}
           >
             <ul className="todo-list">
@@ -33,7 +35,7 @@ function TodoBoard({ todos, onMove, onDelete, onDragEnd, isAdmin, isProvider, is
                   onMove={onMove}
                   onDelete={onDelete}
                   columnIndex={index}
-                  columns={COLUMNS}
+                  columns={COLUMNS.map((c) => ({ ...c, title: t(`todo.col.${c.key}`) }))}
                   isAdmin={isAdmin}
                   isProvider={isProvider}
                   isViewer={isViewer}
@@ -41,7 +43,7 @@ function TodoBoard({ todos, onMove, onDelete, onDragEnd, isAdmin, isProvider, is
               ))}
             </ul>
             {getTodosByStatus(col.key).length === 0 && (
-              <p className="empty-message">No tasks</p>
+              <p className="empty-message">{t('todo.noTasks')}</p>
             )}
           </TodoColumn>
         ))}
