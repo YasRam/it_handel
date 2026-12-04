@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { TodoForm, TodoBoard, ErrorAlert, LoadingState, DeviceManager, DeviceTypesManager, Login, DecommissionedDevicesList, PendingDecommissionRequests, UsersManager, LocationsManager, ActivityLog, Toast } from './components';
 import { useAuth } from './context/AuthContext';
+import FloorMaps from './components/floorMaps/FloorMaps';
 import { createTodo, fetchTodos, updateTodoStatus, deleteTodo, fetchMyRequestTasks, fetchPendingRequestCount } from './api/todoApi';
 import { fetchLocations } from './api/locationApi';
 import { STATUS } from './constants';
@@ -175,7 +176,7 @@ function App() {
 
   return (
     <div className="App">
-      <div className="todo-container">
+      <div className={`todo-container${activeTab === 'maps' ? ' is-wide' : ''}`}>
         <div className="app-header-row">
           <h1>TaskFlow</h1>
           <div className="user-badge">
@@ -205,6 +206,13 @@ function App() {
             onClick={() => setActiveTab('devices')}
           >
             Devices
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === 'maps' ? 'active' : ''}`}
+            onClick={() => setActiveTab('maps')}
+          >
+            Floor Maps
           </button>
           {(isAdmin || isProvider) && (
             <button
@@ -307,6 +315,10 @@ function App() {
 
         {activeTab === 'devices' && (
           <DeviceManager onError={setError} isAdmin={isAdmin} readOnly={isViewer} />
+        )}
+
+        {activeTab === 'maps' && (
+          <FloorMaps onError={setError} />
         )}
 
         {activeTab === 'activity' && isAdmin && (

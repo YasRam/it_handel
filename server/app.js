@@ -12,7 +12,14 @@ const app = express();
 if (config.trustProxy) app.set('trust proxy', config.trustProxy);
 app.disable('x-powered-by');
 
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      // Floor map drawings are fetched with credentials and shown/exported through blob: URLs.
+      'img-src': ["'self'", 'data:', 'blob:'],
+    },
+  },
+}));
 app.use(cors({
   // Only listed origins may make credentialed requests. Same-origin requests (no Origin header) are allowed.
   origin: (origin, cb) => cb(null, !origin || config.allowedOrigins.includes(origin)),
