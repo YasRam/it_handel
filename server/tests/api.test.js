@@ -5,6 +5,8 @@
  * NODE_ENV=test uses an in-memory database (no persisted data).
  */
 process.env.NODE_ENV = 'test';
+// This suite exercises the API as an admin without logging in on every request.
+process.env.TEST_AUTO_LOGIN = '1';
 
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert');

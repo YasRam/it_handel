@@ -93,14 +93,16 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
             <div><dt>Purchase</dt><dd>{formatDate(device.purchase_date)}</dd></div>
           </dl>
           <div className="device-actions" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="edit-btn"
-              onClick={() => onEdit(device)}
-              aria-label={`Edit ${displayLabel(device)}`}
-            >
-              Edit
-            </button>
+            {onEdit && (
+              <button
+                type="button"
+                className="edit-btn"
+                onClick={() => onEdit(device)}
+                aria-label={`Edit ${displayLabel(device)}`}
+              >
+                Edit
+              </button>
+            )}
             {onMovePlace && device.place_id && places.length > 1 && (
               <button
                 type="button"
@@ -205,14 +207,16 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
               <td>{formatDate(device.purchase_date)}</td>
               <td>
                 <div className="device-actions">
-                  <button
-                    type="button"
-                    className="edit-btn"
-                    onClick={() => onEdit(device)}
-                    aria-label={`Edit ${displayLabel(device)}`}
-                  >
-                    Edit
-                  </button>
+                  {onEdit && (
+                    <button
+                      type="button"
+                      className="edit-btn"
+                      onClick={() => onEdit(device)}
+                      aria-label={`Edit ${displayLabel(device)}`}
+                    >
+                      Edit
+                    </button>
+                  )}
                   {onMovePlace && device.place_id && places.length > 1 && (
                     <button
                       type="button"

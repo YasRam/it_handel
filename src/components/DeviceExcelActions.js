@@ -24,7 +24,7 @@ const EXCEL_HEADERS = {
   notes: 'Notes',
 };
 
-function DeviceExcelActions({ devices, onImport, onError }) {
+function DeviceExcelActions({ devices, onImport, onError, canImport = true }) {
   const fileInputRef = useRef(null);
 
   const handleExport = () => {
@@ -133,16 +133,18 @@ function DeviceExcelActions({ devices, onImport, onError }) {
       <button type="button" className="excel-btn export-btn" onClick={handleExport} disabled={devices.length === 0}>
         Export Excel
       </button>
-      <label className="excel-btn import-btn">
-        Import Excel
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".xlsx,.xls"
-          onChange={handleImport}
-          style={{ display: 'none' }}
-        />
-      </label>
+      {canImport && (
+        <label className="excel-btn import-btn">
+          Import Excel
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls"
+            onChange={handleImport}
+            style={{ display: 'none' }}
+          />
+        </label>
+      )}
     </div>
   );
 }

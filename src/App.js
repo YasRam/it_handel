@@ -306,7 +306,7 @@ function App() {
         )}
 
         {activeTab === 'devices' && (
-          <DeviceManager onError={setError} isAdmin={isAdmin} />
+          <DeviceManager onError={setError} isAdmin={isAdmin} readOnly={isViewer} />
         )}
 
         {activeTab === 'activity' && isAdmin && (

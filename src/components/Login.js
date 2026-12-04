@@ -50,7 +50,9 @@ function Login({ onLogin, error, onClearError }) {
           </button>
         </form>
 
-        <p className="login-hint">Demo: admin/admin123 or user/user123</p>
+        {process.env.NODE_ENV === 'development' && (
+          <p className="login-hint">Demo: admin/admin123 or user/user123</p>
+        )}
       </div>
     </div>
   );

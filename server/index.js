@@ -1,6 +1,6 @@
+const config = require('./config');
 const app = require('./app');
-const PORT = process.env.PORT || 3001;
 
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
+app.listen(config.port, () => {
+  console.log(`Server running at http://localhost:${config.port} (${config.env})`);
 });

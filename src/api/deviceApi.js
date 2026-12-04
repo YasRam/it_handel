@@ -1,6 +1,11 @@
 import { API_URL } from '../constants';
 import fetchWithAuth, { parseJsonResponse } from './fetchWithAuth';
 
+async function throwApiError(res, fallback) {
+  const body = await parseJsonResponse(res).catch(() => null);
+  throw new Error(body?.error || fallback);
+}
+
 export async function fetchDevices(opts = {}) {
   const params = new URLSearchParams();
   if (opts.location_id) params.set('location_id', opts.location_id);
@@ -24,7 +29,7 @@ export async function createDevice(device) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(device),
   });
-  if (!res.ok) throw new Error('Failed to create device');
+  if (!res.ok) await throwApiError(res, 'Failed to create device');
   return parseJsonResponse(res);
 }
 
@@ -34,7 +39,7 @@ export async function approveDecommissioning(id, data) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to approve decommissioning');
+  if (!res.ok) await throwApiError(res, 'Failed to approve decommissioning');
   return parseJsonResponse(res);
 }
 
@@ -44,7 +49,7 @@ export async function importDevices(devices) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ devices }),
   });
-  if (!res.ok) throw new Error('Failed to import devices');
+  if (!res.ok) await throwApiError(res, 'Failed to import devices');
   return parseJsonResponse(res);
 }
 
@@ -54,7 +59,7 @@ export async function updateDevice(id, device) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(device),
   });
-  if (!res.ok) throw new Error('Failed to update device');
+  if (!res.ok) await throwApiError(res, 'Failed to update device');
   return parseJsonResponse(res);
 }
 
@@ -86,7 +91,7 @@ export async function moveDevicePlace(deviceId, placeId) {
 
 export async function deleteDevice(id) {
   const res = await fetchWithAuth(`${API_URL}/devices/${id}`, { method: 'DELETE' });
-  if (!res.ok) throw new Error('Failed to delete device');
+  if (!res.ok) await throwApiError(res, 'Failed to delete device');
 }
 
 export async function requestDecommissioning(deviceId, data) {
@@ -126,5 +131,13 @@ export async function fetchDecommissionedDevices(locationId) {
   const url = locationId ? `${API_URL}/decommissioned-devices?location_id=${locationId}` : `${API_URL}/decommissioned-devices`;
   const res = await fetchWithAuth(url);
   if (!res.ok) throw new Error('Failed to fetch decommissioned devices');
+  return parseJsonResponse(res);
+}
+
+export async function rejectDecommissionRequest(id) {
+  const res = await fetchWithAuth(`${API_URL}/decommission-requests/${id}/reject`, {
+    method: 'POST',
+  });
+  if (!res.ok) await throwApiError(res, 'Failed to reject');
   return parseJsonResponse(res);
 }

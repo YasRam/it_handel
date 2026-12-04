@@ -4,7 +4,7 @@ import { fetchPlaces, createPlace, updatePlace, deletePlace } from '../api/place
 import { useAuth } from '../context/AuthContext';
 
 function LocationsManager({ onError }) {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isViewer } = useAuth();
   const [locations, setLocations] = useState([]);
   const [placesByLoc, setPlacesByLoc] = useState({});
   const [loading, setLoading] = useState(true);
@@ -218,15 +218,17 @@ function LocationsManager({ onError }) {
                 )}
               </div>
               <div className="places-section">
-                <form onSubmit={(e) => handleAddPlace(e, loc.id)} className="place-add-form">
-                  <input
-                    type="text"
-                    value={newPlaceName[loc.id] || ''}
-                    onChange={(e) => setNewPlaceName((p) => ({ ...p, [loc.id]: e.target.value }))}
-                    placeholder="New place name"
-                  />
-                  <button type="submit" className="add-btn" disabled={saving}>Add Place</button>
-                </form>
+                {!isViewer && (
+                  <form onSubmit={(e) => handleAddPlace(e, loc.id)} className="place-add-form">
+                    <input
+                      type="text"
+                      value={newPlaceName[loc.id] || ''}
+                      onChange={(e) => setNewPlaceName((p) => ({ ...p, [loc.id]: e.target.value }))}
+                      placeholder="New place name"
+                    />
+                    <button type="submit" className="add-btn" disabled={saving}>Add Place</button>
+                  </form>
+                )}
                 <ul className="places-list">
                   {(placesByLoc[loc.id] || []).map((p) => (
                     <li key={p.id} className="place-item">
@@ -245,10 +247,12 @@ function LocationsManager({ onError }) {
                       ) : (
                         <>
                           <span>{p.name}</span>
-                          <div>
-                            <button type="button" className="edit-btn" onClick={() => handleEditPlace(p)}>Edit</button>
-                            <button type="button" className="delete-btn-small" onClick={() => handleDeletePlace(p)}>×</button>
-                          </div>
+                          {!isViewer && (
+                            <div>
+                              <button type="button" className="edit-btn" onClick={() => handleEditPlace(p)}>Edit</button>
+                              <button type="button" className="delete-btn-small" onClick={() => handleDeletePlace(p)}>×</button>
+                            </div>
+                          )}
                         </>
                       )}
                     </li>

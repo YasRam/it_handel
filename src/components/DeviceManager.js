@@ -10,7 +10,7 @@ import DeviceExcelActions from './DeviceExcelActions';
 import DecommissioningForm from './DecommissioningForm';
 import { useAuth } from '../context/AuthContext';
 
-function DeviceManager({ onError, isAdmin }) {
+function DeviceManager({ onError, isAdmin, readOnly = false }) {
   const { user } = useAuth();
   const [devices, setDevices] = useState([]);
   const [deviceTypes, setDeviceTypes] = useState([]);
@@ -190,8 +190,9 @@ function DeviceManager({ onError, isAdmin }) {
           devices={filteredDevices}
           onImport={loadDevices}
           onError={onError}
+          canImport={!readOnly}
         />
-        {!showForm && !editingDevice && (
+        {!readOnly && !showForm && !editingDevice && (
           <button
             type="button"
             className="add-btn"
@@ -236,18 +237,18 @@ function DeviceManager({ onError, isAdmin }) {
       <DeviceList
         devices={filteredDevices}
         isEmptyFilter={devices.length > 0 && filteredDevices.length === 0}
-        onStatusChange={handleStatusChange}
-        onEdit={(d) => {
+        onStatusChange={readOnly ? undefined : handleStatusChange}
+        onEdit={readOnly ? undefined : (d) => {
           setShowForm(false);
           setDecommissioningDevice(null);
           setEditingDevice(d);
         }}
-        onDecommission={(d) => {
+        onDecommission={readOnly ? undefined : (d) => {
           setShowForm(false);
           setEditingDevice(null);
           setDecommissioningDevice(d);
         }}
-        onMovePlace={handleMovePlace}
+        onMovePlace={readOnly ? undefined : handleMovePlace}
         onDelete={handleDelete}
         canDelete={isAdmin}
         decommissionLabel={isAdmin ? 'Decommission' : 'Request Decommission'}

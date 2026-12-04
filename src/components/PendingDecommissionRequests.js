@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { fetchDecommissionRequests, approveDecommissionRequest } from '../api/deviceApi';
+import { fetchDecommissionRequests, approveDecommissionRequest, rejectDecommissionRequest } from '../api/deviceApi';
 
 function PendingDecommissionRequests({ onError, onApproved }) {
   const [requests, setRequests] = useState([]);
@@ -25,6 +25,15 @@ function PendingDecommissionRequests({ onError, onApproved }) {
       await approveDecommissionRequest(id);
       setRequests((prev) => prev.filter((r) => r.id !== id));
       onApproved?.();
+    } catch (err) {
+      onError?.(err.message);
+    }
+  };
+
+  const handleReject = async (id) => {
+    try {
+      await rejectDecommissionRequest(id);
+      setRequests((prev) => prev.filter((r) => r.id !== id));
     } catch (err) {
       onError?.(err.message);
     }
@@ -70,6 +79,13 @@ function PendingDecommissionRequests({ onError, onApproved }) {
                   onClick={() => handleApprove(r.id)}
                 >
                   Approve
+                </button>{' '}
+                <button
+                  type="button"
+                  className="cancel-btn"
+                  onClick={() => handleReject(r.id)}
+                >
+                  Reject
                 </button>
               </td>
             </tr>

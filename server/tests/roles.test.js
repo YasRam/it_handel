@@ -323,8 +323,7 @@ describe('Provider Role', () => {
   it('cannot view activity log (admin only)', async () => {
     const agent = await loginAs('provider');
     const res = await agent.get('/api/activity');
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.body.length, 0, 'Provider should get empty activity');
+    assert.strictEqual(res.status, 403);
   });
 });
 
@@ -473,16 +472,28 @@ describe('Viewer Role', () => {
     assert.strictEqual(res.status, 403);
   });
 
-  it('cannot add devices (POST works but viewer has no place - 400)', async () => {
+  it('cannot add devices (403), even with a valid place', async () => {
     const agent = await loginAs('viewer');
+    const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(1);
     const res = await agent
       .post('/api/devices')
-      .send({ type: 'laptop', model: 'ViewerDevice' })
+      .send({ type: 'laptop', model: 'ViewerDevice', place_id: place.id })
       .set('Content-Type', 'application/json');
-    assert.ok(res.status === 201 || res.status === 400, 'Viewer may or may not add devices depending on place_id');
+    assert.strictEqual(res.status, 403);
+    const count = db.prepare("SELECT COUNT(*) AS c FROM devices WHERE model = 'ViewerDevice'").get().c;
+    assert.strictEqual(count, 0);
   });
 
-  it('cannot request decommission - can request (viewer has no device access)', async () => {
+  it('cannot create places (403)', async () => {
+    const agent = await loginAs('viewer');
+    const res = await agent
+      .post('/api/places')
+      .send({ location_id: 1, name: 'Viewer Room' })
+      .set('Content-Type', 'application/json');
+    assert.strictEqual(res.status, 403);
+  });
+
+  it('cannot request decommission (403)', async () => {
     const agent = await loginAs('viewer');
     const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(1);
     const devIns = db.prepare('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)').run('laptop', 'active', place?.id);
@@ -490,7 +501,7 @@ describe('Viewer Role', () => {
       .post('/api/decommission-requests')
       .send({ device_id: devIns.lastInsertRowid, technical_condition: 'X', reason_for_decommissioning: 'Y' })
       .set('Content-Type', 'application/json');
-    assert.strictEqual(res.status, 201, 'API allows request - device access is separate');
+    assert.strictEqual(res.status, 403);
   });
 
   it('cannot add device types (403)', async () => {
