@@ -1,4 +1,7 @@
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
+require('express-async-errors'); // async route errors reach the error handler
 const cors = require('cors');
 const helmet = require('helmet');
 const session = require('express-session');
@@ -33,8 +36,8 @@ app.use(express.json({ limit: '2mb' }));
 
 function buildSessionStore() {
   if (config.isTest) return undefined; // default in-memory store is fine for tests
-  const SqliteStore = require('better-sqlite3-session-store')(session);
-  return new SqliteStore({ client: db, expired: { clear: true, intervalMs: 15 * 60 * 1000 } });
+  const DbSessionStore = require('./lib/sessionStore');
+  return new DbSessionStore(db, { ttlMs: config.sessionMaxAgeMs });
 }
 
 app.use(session({
@@ -64,7 +67,24 @@ app.use('/api', require('./routes/decommission'));
 app.use('/api/maps', require('./routes/maps'));
 app.use('/api/components', require('./routes/components'));
 
+// Health check for the host (also confirms the database is reachable).
+app.get('/api/health', async (req, res) => {
+  await db.get('SELECT 1 AS ok');
+  res.json({ ok: true });
+});
+
 app.use('/api', notFoundHandler);
+
+// Production: the same server also serves the built React app (one free web service).
+const buildDir = path.join(__dirname, '..', 'build');
+if (config.serveFrontend && fs.existsSync(path.join(buildDir, 'index.html'))) {
+  app.use(express.static(buildDir, { index: false, maxAge: '1h' }));
+  app.get('*', (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(path.join(buildDir, 'index.html'));
+  });
+}
+
 app.use(errorHandler);
 
 module.exports = app;

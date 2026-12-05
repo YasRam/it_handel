@@ -14,40 +14,40 @@ function readCategory(value) {
 }
 router.use(requireAuth);
 
-router.get('/', (req, res) => {
-  res.json(db.prepare('SELECT id, name, category, icon FROM device_types ORDER BY name').all());
+router.get('/', async (req, res) => {
+  res.json(await db.all('SELECT id, name, category, icon FROM device_types ORDER BY name'));
 });
 
-router.post('/', requireRole('admin', 'provider'), (req, res) => {
+router.post('/', requireRole('admin', 'provider'), async (req, res) => {
   const name = cleanText(req.body?.name, 'Name', 50)?.toLowerCase();
   if (!name) throw badRequest('Name is required');
-  if (db.prepare('SELECT id FROM device_types WHERE LOWER(name) = ?').get(name)) throw badRequest('Device type already exists');
+  if (await db.get('SELECT id FROM device_types WHERE LOWER(name) = ?', name)) throw badRequest('Device type already exists');
   const category = readCategory(req.body?.category) || 'other';
-  const { lastInsertRowid } = db.prepare('INSERT INTO device_types (name, category) VALUES (?, ?)').run(name, category);
-  res.status(201).json(db.prepare('SELECT * FROM device_types WHERE id = ?').get(lastInsertRowid));
+  const lastInsertRowid = await db.insert('INSERT INTO device_types (name, category) VALUES (?, ?)', name, category);
+  res.status(201).json(await db.get('SELECT * FROM device_types WHERE id = ?', lastInsertRowid));
 });
 
-router.put('/:id', requireRole('admin', 'provider'), (req, res) => {
+router.put('/:id', requireRole('admin', 'provider'), async (req, res) => {
   const id = toId(req.params.id);
   const name = cleanText(req.body?.name, 'Name', 50)?.toLowerCase();
   if (!name) throw badRequest('Name is required');
-  if (!id || !db.prepare('SELECT id FROM device_types WHERE id = ?').get(id)) throw notFound('Device type not found');
-  if (db.prepare('SELECT id FROM device_types WHERE LOWER(name) = ? AND id != ?').get(name, id)) {
+  if (!id || !await db.get('SELECT id FROM device_types WHERE id = ?', id)) throw notFound('Device type not found');
+  if (await db.get('SELECT id FROM device_types WHERE LOWER(name) = ? AND id != ?', name, id)) {
     throw badRequest('Device type already exists');
   }
   const category = readCategory(req.body?.category);
-  const old = db.prepare('SELECT name FROM device_types WHERE id = ?').get(id);
-  db.transaction(() => {
-    db.prepare('UPDATE device_types SET name = ?, category = COALESCE(?, category) WHERE id = ?').run(name, category ?? null, id);
+  const old = await db.get('SELECT name FROM device_types WHERE id = ?', id);
+  await db.tx(async () => {
+    await db.run('UPDATE device_types SET name = ?, category = COALESCE(?, category) WHERE id = ?', name, category ?? null, id);
     // Devices store the type by name: keep them pointing at the renamed type.
-    if (old.name !== name) db.prepare('UPDATE devices SET type = ? WHERE type = ?').run(name, old.name);
-  })();
-  res.json(db.prepare('SELECT * FROM device_types WHERE id = ?').get(id));
+    if (old.name !== name) await db.run('UPDATE devices SET type = ? WHERE type = ?', name, old.name);
+  });
+  res.json(await db.get('SELECT * FROM device_types WHERE id = ?', id));
 });
 
-router.delete('/:id', requireRole('admin', 'provider'), (req, res) => {
+router.delete('/:id', requireRole('admin', 'provider'), async (req, res) => {
   const id = toId(req.params.id);
-  if (!id || db.prepare('DELETE FROM device_types WHERE id = ?').run(id).changes === 0) {
+  if (!id || (await db.run('DELETE FROM device_types WHERE id = ?', id)).changes === 0) {
     throw notFound('Device type not found');
   }
   res.status(204).send();

@@ -15,10 +15,23 @@ function readSessionSecret() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+function readDatabaseUrl() {
+  // Tests use in-memory PGlite, or a throw-away Postgres given by TEST_DATABASE_URL (wiped on start).
+  if (isTest) return process.env.TEST_DATABASE_URL || null;
+  const url = process.env.DATABASE_URL || null;
+  if (isProduction && !url && process.env.ALLOW_LOCAL_DB !== 'true') {
+    // Free hosts wipe the disk on every deploy: without a real database all data would be lost.
+    throw new Error('DATABASE_URL must be set in production (Supabase connection string).');
+  }
+  return url;
+}
+
 function readOrigins() {
   const raw = process.env.ALLOWED_ORIGINS;
-  if (raw) return raw.split(',').map((o) => o.trim()).filter(Boolean);
-  return isProduction ? [] : ['http://localhost:3000'];
+  const list = raw ? raw.split(',').map((o) => o.trim()).filter(Boolean) : (isProduction ? [] : ['http://localhost:3000']);
+  // Render sets the site's own public URL; allow it so the app works without extra settings.
+  if (process.env.RENDER_EXTERNAL_URL) list.push(process.env.RENDER_EXTERNAL_URL.replace(/\/$/, ''));
+  return list;
 }
 
 module.exports = {
@@ -26,7 +39,16 @@ module.exports = {
   isProduction,
   isTest,
   port: parseInt(process.env.PORT, 10) || 3001,
-  dbPath: isTest ? ':memory:' : (process.env.DB_PATH || path.join(__dirname, 'todos.db')),
+  // Postgres connection (e.g. Supabase). Without it, an embedded Postgres (PGlite) is used:
+  // in memory for tests, in server/data/pglite (or PGLITE_DIR) otherwise.
+  databaseUrl: readDatabaseUrl(),
+  pgliteDir: isTest ? null : (process.env.PGLITE_DIR || path.join(__dirname, 'data', 'pglite')),
+  // Floor map drawings go to Supabase Storage when these are set, else to uploadsDir on disk.
+  supabaseUrl: process.env.SUPABASE_URL || null,
+  supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || null,
+  storageBucket: process.env.SUPABASE_BUCKET || 'floor-maps',
+  // Serve the built React app from the API server (one service in production).
+  serveFrontend: process.env.SERVE_FRONTEND ? process.env.SERVE_FRONTEND === 'true' : isProduction,
   sessionSecret: readSessionSecret(),
   sessionMaxAgeMs: 24 * 60 * 60 * 1000,
   allowedOrigins: readOrigins(),

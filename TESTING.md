@@ -15,7 +15,8 @@ and Arabic, desktop and mobile) is attached to each run as `playwright-report`.
 | Command | What it runs |
 |---|---|
 | `npm run lint` | ESLint on the app code, no warnings allowed |
-| `npm run test:backend` | API, roles, security, floor maps and CSP tests (Node test runner + supertest, in-memory SQLite) |
+| `cd server && TEST_DATABASE_URL=postgres://... npm run test:postgres` | The same backend tests on a real Postgres server (the driver used with Supabase). **Wipes that database.** CI runs this against a throw-away Postgres 16. |
+| `npm run test:backend` | API, roles, security, floor maps and CSP tests (Node test runner + supertest, in-memory Postgres via PGlite) |
 | `npm run test:frontend` | React tests with a mocked API, plus the language checks |
 | `npm run test:e2e` | Builds the app and runs the browser tests (Playwright) against a fresh database |
 | `npm run audit` | `npm audit` of production dependencies (high and critical) |

@@ -46,9 +46,11 @@ In development, demo users are created on first run: `admin/admin123`, `provider
 
 ### Run (production)
 
-1. Copy `server/.env.example` and set at least `SESSION_SECRET` (a long random string).
+The simplest free setup is below ("Deploy for free"). On your own server:
+
+1. Copy `server/.env.example` and set at least `SESSION_SECRET` (a long random string) and `DATABASE_URL`.
 2. Set `ADMIN_PASSWORD` for the first admin, or read the generated password from the first server log.
-3. Serve the built frontend (`npm run build`) and the API over **HTTPS**. Session cookies are `Secure` in production.
+3. Run `npm run build`, then `cd server && npm start`: in production the server also serves the built app. Put it behind **HTTPS**; session cookies are `Secure` in production.
 4. Demo users are **not** created in production. If an old database still has demo passwords, the server prints a warning at startup.
 
 ## Floor maps
@@ -78,7 +80,7 @@ nothing is saved if anything is wrong. Importing the same package again skips ma
 ## Security notes
 
 - Passwords are hashed with **bcrypt**. Old SHA-256 hashes from earlier versions still work and are upgraded to bcrypt on the user's next login.
-- Sessions are stored in SQLite, regenerated on login, and the user's role and location are re-read from the database on every request (role changes and deleted accounts apply immediately).
+- Sessions are stored in the database, regenerated on login, and the user's role and location are re-read from the database on every request (role changes and deleted accounts apply immediately).
 - Login is rate-limited (10 failed attempts / 15 min per IP).
 - CORS only allows origins listed in `ALLOWED_ORIGINS`; security headers come from `helmet`.
 - Unexpected errors return a generic message; details go to the server log.
@@ -90,7 +92,7 @@ server/
   index.js            start the HTTP server
   app.js              middleware + route mounting
   config.js           all environment-based settings
-  db.js               SQLite connection, versioned migrations, seed data
+  db.js               Postgres connection (Supabase or PGlite), versioned migrations, seed data
   lib/                passwords, access checks, activity log, decommission logic, HTTP helpers
   middleware/         auth (loadUser / requireRole / requireWriter), error handler
   routes/             one file per resource (auth, users, locations, places, todos, devices, ...)
@@ -98,16 +100,47 @@ server/
 src/                  React app (components, api clients, auth context)
 ```
 
-### Database migrations
+### Database
 
-`server/db.js` keeps a list of migrations and tracks the applied version with `PRAGMA user_version`.
+The app uses **Postgres**:
+- **Production:** Supabase (set `DATABASE_URL`). Floor-map drawings go to a private Supabase Storage bucket
+  (set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`); they are only served through the API after an access check.
+- **Local development:** no setup needed. Without `DATABASE_URL` an embedded Postgres (PGlite) keeps its data in
+  `server/data/pglite` (not committed) and drawings in `server/uploads`.
+- **Tests:** in-memory PGlite, or a real Postgres with `TEST_DATABASE_URL=... npm run test:postgres` (wipes that database).
+
+`server/db.js` keeps a list of migrations recorded in the `schema_migrations` table.
 Each migration runs once, in a transaction; a failing migration stops the server instead of being ignored.
-To change the schema, append a new function to the `migrations` array.
+To change the schema, append a new entry to the `migrations` array (never edit one that was already applied).
+
+## Deploy for free (Supabase + Render)
+
+One Render web service runs the API and serves the React app; Supabase holds the data and the drawings.
+Both free plans are enough for this app. Notes: the free Render service sleeps after ~15 minutes without
+visits (the first visit after that takes about a minute), and Supabase pauses a free project after a week
+with no activity (resume it from the Supabase dashboard).
+
+1. **Supabase** (supabase.com → New project, region e.g. Frankfurt, keep the database password).
+   - *Connect* → **Session pooler** → copy the URI and put your database password in it. This is `DATABASE_URL`.
+     (Use the pooler, not the "direct" one: Render has no IPv6.)
+   - *Project Settings → API*: copy the **Project URL** (`SUPABASE_URL`) and the **service_role** secret key
+     (`SUPABASE_SERVICE_ROLE_KEY`). The service key is a full-access secret: only paste it into Render.
+   - The tables and the private `floor-maps` bucket are created automatically on first start.
+2. **Render** (render.com, sign in with GitHub) → *New → Blueprint* → pick this repository.
+   It reads `render.yaml`; fill in the four secrets it asks for. `ADMIN_PASSWORD` is the first password of the
+   `admin` account: use a long, unique one (it is only used when the database is empty).
+3. Open the `https://<name>.onrender.com` address, log in as `admin`, and import the maps package
+   (Floor Maps → Import maps) if you have one.
+
+Demo accounts are never created in production, `SESSION_SECRET` is generated by Render, cookies are
+HTTPS-only, and the server refuses to start in production without `DATABASE_URL` (so data cannot silently
+end up on Render's temporary disk).
 
 ## Tech stack
 
 - **Frontend:** React, @dnd-kit, read-excel-file / write-excel-file, jsPDF + html2canvas (PDF), docx (Word)
 - **Backend:** Express, express-session, bcryptjs, helmet, express-rate-limit
-- **Database:** SQLite (better-sqlite3), default file `server/todos.db` (not committed)
+- **Database:** Postgres (`pg`) — Supabase in production, PGlite (embedded Postgres) locally and in tests
+- **Hosting:** Render (free web service) + Supabase (database and private file storage), see `render.yaml`
 
 See [TESTING.md](TESTING.md) for the test suites.

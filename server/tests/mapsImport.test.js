@@ -44,30 +44,32 @@ async function admin() {
   return agent;
 }
 const upload = (agent, buf, name = 'maps.zip') => agent.post('/api/maps/import').attach('package', buf, name);
-const count = (sql, ...args) => db.prepare(sql).get(...args).c;
+const count = async (sql, ...args) => (await db.get(sql, ...args)).c;
 
-function cleanup() {
-  const loc = db.prepare("SELECT id FROM locations WHERE name = 'Test Hospital'").get();
+async function cleanup() {
+  const loc = await db.get("SELECT id FROM locations WHERE name = 'Test Hospital'");
   if (!loc) return;
-  const places = db.prepare('SELECT id FROM places WHERE location_id = ?').all(loc.id).map((p) => p.id);
-  places.forEach((pid) => {
-    db.prepare('DELETE FROM devices WHERE place_id = ?').run(pid);
-    db.prepare('DELETE FROM floor_maps WHERE place_id = ?').run(pid);
-  });
-  db.prepare('DELETE FROM places WHERE location_id = ?').run(loc.id);
-  db.prepare('DELETE FROM locations WHERE id = ?').run(loc.id);
+  const places = (await db.all('SELECT id FROM places WHERE location_id = ?', loc.id)).map((p) => p.id);
+  for (const pid of places) {
+    // eslint-disable-next-line no-await-in-loop
+    await db.run('DELETE FROM devices WHERE place_id = ?', pid);
+    // eslint-disable-next-line no-await-in-loop
+    await db.run('DELETE FROM floor_maps WHERE place_id = ?', pid);
+  }
+  await db.run('DELETE FROM places WHERE location_id = ?', loc.id);
+  await db.run('DELETE FROM locations WHERE id = ?', loc.id);
 }
 
 beforeEach(cleanup);
-after(() => { cleanup(); fs.rmSync(config.uploadsDir, { recursive: true, force: true }); });
+after(async () => { await cleanup(); fs.rmSync(config.uploadsDir, { recursive: true, force: true }); });
 
 describe('Maps package import', () => {
   it('creates the building, its places, maps and devices', async () => {
     const res = await upload(await admin(), makePackage());
     assert.strictEqual(res.status, 201, res.text);
     assert.deepStrictEqual({ maps: res.body.maps, devices: res.body.devices, locations: res.body.locations }, { maps: 2, devices: 3, locations: ['Test Hospital'] });
-    const types = db.prepare(`SELECT d.type FROM devices d JOIN places p ON d.place_id = p.id JOIN locations l ON p.location_id = l.id
-                              WHERE l.name = 'Test Hospital' ORDER BY d.id`).all().map((r) => r.type);
+    const types = (await db.all(`SELECT d.type FROM devices d JOIN places p ON d.place_id = p.id JOIN locations l ON p.location_id = l.id
+                              WHERE l.name = 'Test Hospital' ORDER BY d.id`)).map((r) => r.type);
     assert.deepStrictEqual(types, ['pc', 'printer & scanner', 'camera']);
   });
 
@@ -78,7 +80,7 @@ describe('Maps package import', () => {
     assert.strictEqual(res.status, 201);
     assert.strictEqual(res.body.maps, 0);
     assert.strictEqual(res.body.skipped.length, 2);
-    assert.strictEqual(count("SELECT COUNT(*) AS c FROM floor_maps m JOIN places p ON m.place_id = p.id JOIN locations l ON p.location_id = l.id WHERE l.name = 'Test Hospital'"), 2);
+    assert.strictEqual(await count("SELECT COUNT(*) AS c FROM floor_maps m JOIN places p ON m.place_id = p.id JOIN locations l ON p.location_id = l.id WHERE l.name = 'Test Hospital'"), 2);
   });
 
   it('accepts a package without a top folder', async () => {
@@ -87,8 +89,8 @@ describe('Maps package import', () => {
   });
 
   it('is admin only', async () => {
-    db.prepare("DELETE FROM users WHERE username = 'imp_prov'").run();
-    db.prepare("INSERT INTO users (username, password_hash, role, location_id) VALUES ('imp_prov', ?, 'provider', 1)").run(hashPassword('password123'));
+    await db.run("DELETE FROM users WHERE username = 'imp_prov'");
+    await db.run("INSERT INTO users (username, password_hash, role, location_id) VALUES ('imp_prov', ?, 'provider', 1)", hashPassword('password123'));
     const agent = request.agent(app);
     await agent.post('/api/login').send({ username: 'imp_prov', password: 'password123' });
     assert.strictEqual((await upload(agent, makePackage())).status, 403);
@@ -97,7 +99,7 @@ describe('Maps package import', () => {
 
   it('changes nothing when the package is invalid', async () => {
     const agent = await admin();
-    const before = count('SELECT COUNT(*) AS c FROM floor_maps');
+    const before = await count('SELECT COUNT(*) AS c FROM floor_maps');
     const bad = [
       Buffer.from('not a zip'),
       makePackage({ data: { maps: [], devices: [] } }),
@@ -113,7 +115,7 @@ describe('Maps package import', () => {
       const res = await upload(agent, buf);
       assert.strictEqual(res.status, 400, res.text);
     }
-    assert.strictEqual(count('SELECT COUNT(*) AS c FROM floor_maps'), before);
-    assert.strictEqual(db.prepare("SELECT id FROM locations WHERE name = 'Test Hospital'").get(), undefined);
+    assert.strictEqual(await count('SELECT COUNT(*) AS c FROM floor_maps'), before);
+    assert.strictEqual(await db.get("SELECT id FROM locations WHERE name = 'Test Hospital'"), undefined);
   });
 });

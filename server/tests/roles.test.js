@@ -40,35 +40,35 @@ async function loginAs(role) {
 }
 
 /** Creates a second location for cross-location tests */
-function createSecondLocation() {
-  const existing = db.prepare('SELECT id FROM locations WHERE name = ?').get('Branch Office');
+async function createSecondLocation() {
+  const existing = await db.get('SELECT id FROM locations WHERE name = ?', 'Branch Office');
   if (existing) return existing.id;
-  db.prepare('INSERT INTO locations (name) VALUES (?)').run('Branch Office');
-  const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Branch Office');
-  db.prepare('INSERT INTO places (location_id, name) VALUES (?, ?)').run(loc.id, 'Room B');
+  await db.run('INSERT INTO locations (name) VALUES (?)', 'Branch Office');
+  const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Branch Office');
+  await db.run('INSERT INTO places (location_id, name) VALUES (?, ?)', loc.id, 'Room B');
   return loc.id;
 }
 
 /** Creates a user in a different location for cross-location tests */
-function createUserInLocation(username, role, locationId) {
+async function createUserInLocation(username, role, locationId) {
   const pw = hashPassword('test123');
   try {
-    db.prepare(
+    await db.run(
       'INSERT INTO users (username, password_hash, role, location_id) VALUES (?, ?, ?, ?)'
-    ).run(username, pw, role, locationId);
+    , username, pw, role, locationId);
   } catch {
     // User may already exist
   }
-  return db.prepare('SELECT id, username, role, location_id FROM users WHERE username = ?').get(username);
+  return await db.get('SELECT id, username, role, location_id FROM users WHERE username = ?', username);
 }
 
 /** Cleans test data while preserving seed users, locations, places */
-function resetTestData() {
-  db.prepare('DELETE FROM activity_log').run();
-  db.prepare('DELETE FROM decommission_requests').run();
-  db.prepare('DELETE FROM decommissioned_devices').run();
-  db.prepare('DELETE FROM devices').run();
-  db.prepare('DELETE FROM todos').run();
+async function resetTestData() {
+  await db.run('DELETE FROM activity_log');
+  await db.run('DELETE FROM decommission_requests');
+  await db.run('DELETE FROM decommissioned_devices');
+  await db.run('DELETE FROM devices');
+  await db.run('DELETE FROM todos');
 }
 
 // ============ ADMIN ROLE TESTS ============
@@ -134,25 +134,25 @@ describe('Admin Role', () => {
 
   it('can approve decommission requests', async () => {
     const agent = await loginAs('admin');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
-    const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(loc.id);
-    const devIns = db.prepare(
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
+    const place = await db.get('SELECT id FROM places WHERE location_id = ? LIMIT 1', loc.id);
+    const devIns = await db.insert(
       'INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)'
-    ).run('laptop', 'active', place?.id || null);
-    const deviceId = devIns.lastInsertRowid;
+    , 'laptop', 'active', place?.id || null);
+    const deviceId = devIns;
 
-    const user = db.prepare('SELECT id FROM users WHERE username = ?').get('user');
-    db.prepare(`
+    const user = await db.get('SELECT id FROM users WHERE username = ?', 'user');
+    await db.run(`
       INSERT INTO decommission_requests (device_id, requested_by, technical_condition, reason_for_decommissioning, status)
       VALUES (?, ?, ?, ?, ?)
-    `).run(deviceId, user.id, 'Worn', 'Obsolete', 'pending');
-    const reqId = db.prepare('SELECT id FROM decommission_requests WHERE device_id = ?').get(deviceId).id;
+    `, deviceId, user.id, 'Worn', 'Obsolete', 'pending');
+    const reqId = (await db.get('SELECT id FROM decommission_requests WHERE device_id = ?', deviceId)).id;
 
     const res = await agent.post(`/api/decommission-requests/${reqId}/approve`);
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.body.request.status, 'approved');
 
-    const dev = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
+    const dev = await db.get('SELECT * FROM devices WHERE id = ?', deviceId);
     assert.strictEqual(dev, undefined, 'Device should be moved to decommissioned');
   });
 
@@ -172,7 +172,7 @@ describe('Admin Role', () => {
 
   it('has full access to all locations', async () => {
     const agent = await loginAs('admin');
-    createSecondLocation();
+    await createSecondLocation();
     const res = await agent.get('/api/places');
     assert.strictEqual(res.status, 200);
     assert.ok(res.body.length >= 1, 'Admin should see places from all locations');
@@ -185,7 +185,7 @@ describe('Provider Role', () => {
 
   it('can create tasks assigned to himself', async () => {
     const agent = await loginAs('provider');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
     const res = await agent
       .post('/api/todos')
       .send({ text: 'Provider self task', location_id: loc.id, type: 'user' })
@@ -194,17 +194,17 @@ describe('Provider Role', () => {
     assert.strictEqual(res.body.text, 'Provider self task');
     assert.strictEqual(res.body.type, 'user');
 
-    const todo = db.prepare('SELECT created_by FROM todos WHERE id = ?').get(res.body.id);
-    const provider = db.prepare('SELECT id FROM users WHERE username = ?').get('provider');
+    const todo = await db.get('SELECT created_by FROM todos WHERE id = ?', res.body.id);
+    const provider = await db.get('SELECT id FROM users WHERE username = ?', 'provider');
     assert.strictEqual(todo.created_by, provider.id, 'Task should be created by provider');
   });
 
   it('can view requested tasks', async () => {
     const agent = await loginAs('provider');
-    db.prepare(`
+    await db.run(`
       INSERT INTO todos (text, status, type, location_id, created_by)
       VALUES (?, ?, ?, ?, ?)
-    `).run('Request task', 'task', 'request', 1, 2);
+    `, 'Request task', 'task', 'request', 1, 2);
     const res = await agent.get('/api/todos');
     assert.strictEqual(res.status, 200);
     assert.ok(res.body.some((t) => t.type === 'request'));
@@ -222,15 +222,15 @@ describe('Provider Role', () => {
 
   it('can approve decommission requests', async () => {
     const agent = await loginAs('provider');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
-    const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(loc.id);
-    const devIns = db.prepare('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)').run('laptop', 'active', place?.id);
-    const user = db.prepare('SELECT id FROM users WHERE username = ?').get('user');
-    db.prepare(`
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
+    const place = await db.get('SELECT id FROM places WHERE location_id = ? LIMIT 1', loc.id);
+    const devIns = await db.insert('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)', 'laptop', 'active', place?.id);
+    const user = await db.get('SELECT id FROM users WHERE username = ?', 'user');
+    await db.run(`
       INSERT INTO decommission_requests (device_id, requested_by, technical_condition, reason_for_decommissioning, status)
       VALUES (?, ?, ?, ?, ?)
-    `).run(devIns.lastInsertRowid, user.id, 'Worn', 'Obsolete', 'pending');
-    const reqId = db.prepare('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1').get().id;
+    `, devIns, user.id, 'Worn', 'Obsolete', 'pending');
+    const reqId = (await db.get('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1')).id;
 
     const res = await agent.post(`/api/decommission-requests/${reqId}/approve`);
     assert.strictEqual(res.status, 200);
@@ -238,12 +238,12 @@ describe('Provider Role', () => {
 
   it('can request decommission', async () => {
     const agent = await loginAs('provider');
-    const place = db.prepare('SELECT id FROM places LIMIT 1').get();
-    const devIns = db.prepare('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)').run('laptop', 'active', place?.id);
+    const place = await db.get('SELECT id FROM places LIMIT 1');
+    const devIns = await db.insert('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)', 'laptop', 'active', place?.id);
     const res = await agent
       .post('/api/decommission-requests')
       .send({
-        device_id: devIns.lastInsertRowid,
+        device_id: devIns,
         technical_condition: 'Worn',
         reason_for_decommissioning: 'End of life',
       })
@@ -264,7 +264,7 @@ describe('Provider Role', () => {
 
   it('can add places (in own location)', async () => {
     const agent = await loginAs('provider');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
     const uniqueName = `ProviderPlace-${Date.now()}`;
     const res = await agent
       .post('/api/places')
@@ -276,11 +276,11 @@ describe('Provider Role', () => {
 
   it('can view all decommissioned devices (own location)', async () => {
     const agent = await loginAs('provider');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
-    db.prepare(`
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
+    await db.run(`
       INSERT INTO decommissioned_devices (original_device_id, location_id, type, status)
       VALUES (?, ?, ?, ?)
-    `).run(999, loc.id, 'laptop', 'decommissioned');
+    `, 999, loc.id, 'laptop', 'decommissioned');
 
     const res = await agent.get('/api/decommissioned-devices');
     assert.strictEqual(res.status, 200);
@@ -290,7 +290,7 @@ describe('Provider Role', () => {
 
   it('can filter decommissioned devices via location_id', async () => {
     const agent = await loginAs('provider');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
     const res = await agent.get(`/api/decommissioned-devices?location_id=${loc.id}`);
     assert.strictEqual(res.status, 200);
   });
@@ -333,7 +333,7 @@ describe('User Role', () => {
 
   it('can create tasks for himself', async () => {
     const agent = await loginAs('user');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
     const res = await agent
       .post('/api/todos')
       .send({ text: 'User task', location_id: loc.id, type: 'user' })
@@ -343,7 +343,7 @@ describe('User Role', () => {
 
   it('can send request tasks to provider', async () => {
     const agent = await loginAs('user');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
     const res = await agent
       .post('/api/todos')
       .send({ text: 'Request to provider', location_id: loc.id, type: 'request' })
@@ -363,12 +363,12 @@ describe('User Role', () => {
 
   it('can request decommission', async () => {
     const agent = await loginAs('user');
-    const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(1);
-    const devIns = db.prepare('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)').run('laptop', 'active', place?.id);
+    const place = await db.get('SELECT id FROM places WHERE location_id = ? LIMIT 1', 1);
+    const devIns = await db.insert('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)', 'laptop', 'active', place?.id);
     const res = await agent
       .post('/api/decommission-requests')
       .send({
-        device_id: devIns.lastInsertRowid,
+        device_id: devIns,
         technical_condition: 'Worn',
         reason_for_decommissioning: 'Obsolete',
       })
@@ -380,11 +380,11 @@ describe('User Role', () => {
     const agent = await loginAs('user');
     const res = await agent.get('/api/decommissioned-devices');
     assert.strictEqual(res.status, 200);
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
-    db.prepare(`
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
+    await db.run(`
       INSERT INTO decommissioned_devices (original_device_id, location_id, type, status)
       VALUES (?, ?, ?, ?)
-    `).run(888, loc.id, 'laptop', 'decommissioned');
+    `, 888, loc.id, 'laptop', 'decommissioned');
     const res2 = await agent.get('/api/decommissioned-devices');
     assert.ok(Array.isArray(res2.body));
     assert.ok(res2.body.every((d) => d.location_id === loc.id || !d.location_id), 'Should only see own location');
@@ -392,11 +392,11 @@ describe('User Role', () => {
 
   it('cannot approve decommission (403)', async () => {
     const agent = await loginAs('user');
-    db.prepare(`
+    await db.run(`
       INSERT INTO decommission_requests (device_id, requested_by, technical_condition, status)
       VALUES (?, ?, ?, ?)
-    `).run(1, 2, 'X', 'pending');
-    const reqId = db.prepare('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1').get().id;
+    `, 1, 2, 'X', 'pending');
+    const reqId = (await db.get('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1')).id;
     const res = await agent.post(`/api/decommission-requests/${reqId}/approve`);
     assert.strictEqual(res.status, 403);
     assert.strictEqual(res.body.error, 'Insufficient permissions');
@@ -441,7 +441,7 @@ describe('Viewer Role', () => {
 
   it('can view places (own location only)', async () => {
     const agent = await loginAs('viewer');
-    const loc = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
+    const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
     const res = await agent.get(`/api/places?location_id=${loc.id}`);
     assert.strictEqual(res.status, 200);
   });
@@ -463,8 +463,8 @@ describe('Viewer Role', () => {
 
   it('cannot update tasks (403)', async () => {
     const agent = await loginAs('viewer');
-    db.prepare('INSERT INTO todos (text, status, type, location_id) VALUES (?, ?, ?, ?)').run('Task', 'task', 'user', 1);
-    const id = db.prepare('SELECT id FROM todos ORDER BY id DESC LIMIT 1').get().id;
+    await db.run('INSERT INTO todos (text, status, type, location_id) VALUES (?, ?, ?, ?)', 'Task', 'task', 'user', 1);
+    const id = (await db.get('SELECT id FROM todos ORDER BY id DESC LIMIT 1')).id;
     const res = await agent
       .patch(`/api/todos/${id}`)
       .send({ status: 'done' })
@@ -474,13 +474,13 @@ describe('Viewer Role', () => {
 
   it('cannot add devices (403), even with a valid place', async () => {
     const agent = await loginAs('viewer');
-    const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(1);
+    const place = await db.get('SELECT id FROM places WHERE location_id = ? LIMIT 1', 1);
     const res = await agent
       .post('/api/devices')
       .send({ type: 'laptop', model: 'ViewerDevice', place_id: place.id })
       .set('Content-Type', 'application/json');
     assert.strictEqual(res.status, 403);
-    const count = db.prepare("SELECT COUNT(*) AS c FROM devices WHERE model = 'ViewerDevice'").get().c;
+    const count = (await db.get("SELECT COUNT(*) AS c FROM devices WHERE model = 'ViewerDevice'")).c;
     assert.strictEqual(count, 0);
   });
 
@@ -495,11 +495,11 @@ describe('Viewer Role', () => {
 
   it('cannot request decommission (403)', async () => {
     const agent = await loginAs('viewer');
-    const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(1);
-    const devIns = db.prepare('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)').run('laptop', 'active', place?.id);
+    const place = await db.get('SELECT id FROM places WHERE location_id = ? LIMIT 1', 1);
+    const devIns = await db.insert('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)', 'laptop', 'active', place?.id);
     const res = await agent
       .post('/api/decommission-requests')
-      .send({ device_id: devIns.lastInsertRowid, technical_condition: 'X', reason_for_decommissioning: 'Y' })
+      .send({ device_id: devIns, technical_condition: 'X', reason_for_decommissioning: 'Y' })
       .set('Content-Type', 'application/json');
     assert.strictEqual(res.status, 403);
   });
@@ -525,14 +525,14 @@ describe('Viewer Role', () => {
 
 // ============ CROSS-LOCATION / URL MANIPULATION TESTS ============
 describe('Cross-location access and URL manipulation', () => {
-  beforeEach(() => {
-    resetTestData();
-    createSecondLocation();
+  beforeEach(async () => {
+    await resetTestData();
+    await createSecondLocation();
   });
 
   it('user cannot access another location places via location_id param', async () => {
     const agent = await loginAs('user');
-    const branchId = db.prepare('SELECT id FROM locations WHERE name = ?').get('Branch Office').id;
+    const branchId = (await db.get('SELECT id FROM locations WHERE name = ?', 'Branch Office')).id;
     const res = await agent.get(`/api/places?location_id=${branchId}`);
     assert.strictEqual(res.status, 403);
     assert.strictEqual(res.body.error, 'Access denied to this location');
@@ -540,22 +540,22 @@ describe('Cross-location access and URL manipulation', () => {
 
   it('viewer cannot access another location places', async () => {
     const agent = await loginAs('viewer');
-    const branchId = db.prepare('SELECT id FROM locations WHERE name = ?').get('Branch Office').id;
+    const branchId = (await db.get('SELECT id FROM locations WHERE name = ?', 'Branch Office')).id;
     const res = await agent.get(`/api/places?location_id=${branchId}`);
     assert.strictEqual(res.status, 403);
   });
 
   it('provider cannot access another location places', async () => {
     const agent = await loginAs('provider');
-    const branchId = db.prepare('SELECT id FROM locations WHERE name = ?').get('Branch Office').id;
+    const branchId = (await db.get('SELECT id FROM locations WHERE name = ?', 'Branch Office')).id;
     const res = await agent.get(`/api/places?location_id=${branchId}`);
     assert.strictEqual(res.status, 403);
   });
 
   it('user sees only own location todos', async () => {
     const agent = await loginAs('user');
-    const branchId = createSecondLocation();
-    db.prepare('INSERT INTO todos (text, status, type, location_id) VALUES (?, ?, ?, ?)').run('Branch task', 'task', 'user', branchId);
+    const branchId = await createSecondLocation();
+    await db.run('INSERT INTO todos (text, status, type, location_id) VALUES (?, ?, ?, ?)', 'Branch task', 'task', 'user', branchId);
     const res = await agent.get('/api/todos');
     assert.strictEqual(res.status, 200);
     const branchTodo = res.body.find((t) => t.text === 'Branch task');
@@ -564,23 +564,23 @@ describe('Cross-location access and URL manipulation', () => {
 
   it('decommission request status transitions correctly', async () => {
     const agent = await loginAs('admin');
-    const place = db.prepare('SELECT id FROM places LIMIT 1').get();
-    const devIns = db.prepare('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)').run('laptop', 'active', place?.id);
-    const user = db.prepare('SELECT id FROM users WHERE username = ?').get('user');
+    const place = await db.get('SELECT id FROM places LIMIT 1');
+    const devIns = await db.insert('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)', 'laptop', 'active', place?.id);
+    const user = await db.get('SELECT id FROM users WHERE username = ?', 'user');
 
-    db.prepare(`
+    await db.run(`
       INSERT INTO decommission_requests (device_id, requested_by, technical_condition, status)
       VALUES (?, ?, ?, ?)
-    `).run(devIns.lastInsertRowid, user.id, 'Worn', 'pending');
-    const reqId = db.prepare('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1').get().id;
+    `, devIns, user.id, 'Worn', 'pending');
+    const reqId = (await db.get('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1')).id;
 
     const approveRes = await agent.post(`/api/decommission-requests/${reqId}/approve`);
     assert.strictEqual(approveRes.status, 200);
 
-    const reqAfter = db.prepare('SELECT status FROM decommission_requests WHERE id = ?').get(reqId);
+    const reqAfter = await db.get('SELECT status FROM decommission_requests WHERE id = ?', reqId);
     assert.strictEqual(reqAfter.status, 'approved');
 
-    const decDev = db.prepare('SELECT * FROM decommissioned_devices ORDER BY id DESC LIMIT 1').get();
+    const decDev = await db.get('SELECT * FROM decommissioned_devices ORDER BY id DESC LIMIT 1');
     assert.ok(decDev);
     assert.strictEqual(decDev.status, 'decommissioned');
   });
@@ -608,9 +608,9 @@ describe('Edge cases', () => {
 
   it('user cannot delete devices (admin only)', async () => {
     const agent = await loginAs('user');
-    const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(1);
-    const devIns = db.prepare('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)').run('laptop', 'active', place?.id);
-    const deviceId = devIns.lastInsertRowid;
+    const place = await db.get('SELECT id FROM places WHERE location_id = ? LIMIT 1', 1);
+    const devIns = await db.insert('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)', 'laptop', 'active', place?.id);
+    const deviceId = devIns;
     const res = await agent.delete(`/api/devices/${deviceId}`);
     assert.strictEqual(res.status, 403);
     assert.strictEqual(res.body.error, 'Insufficient permissions');
@@ -618,10 +618,10 @@ describe('Edge cases', () => {
 
   it('provider cannot directly decommission (admin only) - must use approve flow', async () => {
     const agent = await loginAs('provider');
-    const place = db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(1);
-    const devIns = db.prepare('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)').run('laptop', 'active', place?.id);
+    const place = await db.get('SELECT id FROM places WHERE location_id = ? LIMIT 1', 1);
+    const devIns = await db.insert('INSERT INTO devices (type, status, place_id) VALUES (?, ?, ?)', 'laptop', 'active', place?.id);
     const res = await agent
-      .patch(`/api/devices/${devIns.lastInsertRowid}/decommission`)
+      .patch(`/api/devices/${devIns}/decommission`)
       .send({ technical_condition: 'X', reason_for_decommissioning: 'Y' })
       .set('Content-Type', 'application/json');
     assert.strictEqual(res.status, 403);

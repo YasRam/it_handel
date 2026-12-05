@@ -1,111 +1,103 @@
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
-const Database = require('better-sqlite3');
 const config = require('./config');
+const { connect } = require('./lib/database');
 const { hashPassword } = require('./lib/passwords');
 
-if (config.dbPath !== ':memory:') {
-  fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
-}
-
-const db = new Database(config.dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('busy_timeout = 5000');
-
-// ---------- helpers ----------
-const tableExists = (name) =>
-  !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
-
-const columnsOf = (table) =>
-  db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
-
-function addColumnIfMissing(table, column, definition) {
-  if (!columnsOf(table).includes(column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-  }
-}
-
-const DEVICES_SCHEMA = `
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  type TEXT NOT NULL,
-  model TEXT,
-  serial_number TEXT,
-  user TEXT,
-  status TEXT NOT NULL DEFAULT 'active',
-  location TEXT,
-  purchase_date TEXT,
-  notes TEXT,
-  technical_condition TEXT,
-  reason_for_decommissioning TEXT,
-  decommissioning_date TEXT,
-  place_id INTEGER REFERENCES places(id),
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-`;
+/**
+ * Postgres database (Supabase in production, PGlite locally and in tests).
+ *
+ * `db` is usable right away: every call waits until the connection, migrations and seed are done.
+ *   await db.get(sql, ...params)    first row or undefined
+ *   await db.all(sql, ...params)    all rows
+ *   await db.run(sql, ...params)    { changes }
+ *   await db.insert(sql, ...params) new row id
+ *   await db.tx(async () => ...)    transaction (nested queries join it)
+ */
 
 // ---------- migrations ----------
-// Each migration runs once, inside a transaction, and bumps PRAGMA user_version.
-// Errors are NOT swallowed: a failed migration rolls back and stops the server.
-// To change the schema later, append a new function to this array.
+// Each runs once, in a transaction, and is recorded in schema_migrations.
+// To change the schema later, append a new entry (never edit an applied one).
 const migrations = [
-  // 1: baseline. Brings both fresh and legacy (pre-versioning) databases to the same schema.
-  function baseline() {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS locations (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+  {
+    name: 'baseline',
+    sql: `
+      CREATE TABLE locations (
+        id SERIAL PRIMARY KEY,
         name TEXT NOT NULL UNIQUE,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
-      CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE users (
+        id SERIAL PRIMARY KEY,
         username TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'user',
-        location_id INTEGER REFERENCES locations(id),
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
-      CREATE TABLE IF NOT EXISTS places (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        location_id INTEGER NOT NULL,
+      CREATE TABLE places (
+        id SERIAL PRIMARY KEY,
+        location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
         name TEXT NOT NULL,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE(location_id, name),
-        FOREIGN KEY (location_id) REFERENCES locations(id)
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        UNIQUE (location_id, name)
       );
-      CREATE TABLE IF NOT EXISTS todos (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE todos (
+        id SERIAL PRIMARY KEY,
         text TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'task',
         type TEXT NOT NULL DEFAULT 'user',
-        location_id INTEGER REFERENCES locations(id),
-        created_by INTEGER REFERENCES users(id),
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        started_at DATETIME,
-        completed_at DATETIME
+        location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        started_at TIMESTAMPTZ,
+        completed_at TIMESTAMPTZ
       );
-      CREATE TABLE IF NOT EXISTS activity_log (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL REFERENCES users(id),
+      CREATE TABLE activity_log (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
         action TEXT NOT NULL,
         entity_type TEXT NOT NULL,
         entity_id INTEGER,
-        location_id INTEGER REFERENCES locations(id),
+        location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
         details TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
-      CREATE TABLE IF NOT EXISTS device_types (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE device_types (
+        id SERIAL PRIMARY KEY,
         name TEXT NOT NULL UNIQUE,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        category TEXT NOT NULL DEFAULT 'other',
+        icon TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
-      CREATE TABLE IF NOT EXISTS decommissioned_devices (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE devices (
+        id SERIAL PRIMARY KEY,
+        type TEXT NOT NULL,
+        label TEXT,
+        model TEXT,
+        serial_number TEXT,
+        "user" TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        location TEXT,
+        purchase_date TEXT,
+        notes TEXT,
+        technical_condition TEXT,
+        reason_for_decommissioning TEXT,
+        decommissioning_date TEXT,
+        place_id INTEGER REFERENCES places(id),
+        map_x DOUBLE PRECISION,
+        map_y DOUBLE PRECISION,
+        net_type TEXT,
+        net_via_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE decommissioned_devices (
+        id SERIAL PRIMARY KEY,
         original_device_id INTEGER,
-        location_id INTEGER REFERENCES locations(id),
+        location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
         type TEXT NOT NULL,
         model TEXT,
         serial_number TEXT,
-        user TEXT,
+        "user" TEXT,
         status TEXT,
         location TEXT,
         purchase_date TEXT,
@@ -113,234 +105,198 @@ const migrations = [
         technical_condition TEXT,
         reason_for_decommissioning TEXT,
         decommissioning_date TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        decommissioned_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMPTZ,
+        decommissioned_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
-      CREATE TABLE IF NOT EXISTS decommission_requests (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        device_id INTEGER NOT NULL,
-        requested_by INTEGER NOT NULL,
+      CREATE TABLE decommission_requests (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL, -- kept after the device is decommissioned (history)
+        requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
         technical_condition TEXT,
         reason_for_decommissioning TEXT,
         decommissioning_date TEXT,
         status TEXT NOT NULL DEFAULT 'pending',
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
-    `);
 
-    // Legacy devices table had a `name` column and no `user` column: rebuild it.
-    if (tableExists('devices')) {
-      const cols = columnsOf('devices');
-      if (cols.includes('name') || !cols.includes('user')) {
-        db.exec(`CREATE TABLE devices_new (${DEVICES_SCHEMA})`);
-        db.exec(`INSERT INTO devices_new (id, type, model, serial_number, status, location, purchase_date, notes, created_at)
-                 SELECT id, type, model, serial_number, status, location, purchase_date, notes, created_at FROM devices`);
-        db.exec('DROP TABLE devices');
-        db.exec('ALTER TABLE devices_new RENAME TO devices');
-      }
-    } else {
-      db.exec(`CREATE TABLE devices (${DEVICES_SCHEMA})`);
-    }
-
-    // Columns added over time in older versions of the app.
-    addColumnIfMissing('devices', 'technical_condition', 'TEXT');
-    addColumnIfMissing('devices', 'reason_for_decommissioning', 'TEXT');
-    addColumnIfMissing('devices', 'decommissioning_date', 'TEXT');
-    addColumnIfMissing('devices', 'place_id', 'INTEGER REFERENCES places(id)');
-    addColumnIfMissing('todos', 'location_id', 'INTEGER REFERENCES locations(id)');
-    addColumnIfMissing('todos', 'type', "TEXT NOT NULL DEFAULT 'user'");
-    addColumnIfMissing('todos', 'created_by', 'INTEGER REFERENCES users(id)');
-    addColumnIfMissing('todos', 'started_at', 'DATETIME');
-    addColumnIfMissing('todos', 'completed_at', 'DATETIME');
-    addColumnIfMissing('decommissioned_devices', 'location_id', 'INTEGER REFERENCES locations(id)');
-    addColumnIfMissing('users', 'location_id', 'INTEGER REFERENCES locations(id)');
-
-    const firstLoc = db.prepare('SELECT id FROM locations ORDER BY id LIMIT 1').get();
-    if (firstLoc) {
-      db.prepare('UPDATE todos SET location_id = ? WHERE location_id IS NULL').run(firstLoc.id);
-    }
-  },
-
-  // 2: indexes for the queries the API runs most.
-  function indexes() {
-    db.exec(`
-      CREATE INDEX IF NOT EXISTS idx_devices_place ON devices(place_id);
-      CREATE INDEX IF NOT EXISTS idx_places_location ON places(location_id);
-      CREATE INDEX IF NOT EXISTS idx_todos_location ON todos(location_id);
-      CREATE INDEX IF NOT EXISTS idx_todos_type_creator ON todos(type, created_by);
-      CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at);
-      CREATE INDEX IF NOT EXISTS idx_decom_req_device ON decommission_requests(device_id, status);
-      CREATE INDEX IF NOT EXISTS idx_decom_devices_location ON decommissioned_devices(location_id);
-    `);
-  },
-
-  // 3: floor maps. A map is the drawing of one place (floor/area); devices get a position on it,
-  //    a category (main / dependent / network), specs, links to the devices they depend on,
-  //    an internet source, and detachable components kept in a per-location inventory.
-  function floorMaps() {
-    addColumnIfMissing('device_types', 'category', "TEXT NOT NULL DEFAULT 'other'");
-    addColumnIfMissing('device_types', 'icon', 'TEXT');
-    addColumnIfMissing('devices', 'label', 'TEXT');
-    addColumnIfMissing('devices', 'map_x', 'REAL');
-    addColumnIfMissing('devices', 'map_y', 'REAL');
-    addColumnIfMissing('devices', 'net_type', 'TEXT');
-    addColumnIfMissing('devices', 'net_via_id', 'INTEGER REFERENCES devices(id)');
-
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS floor_maps (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        place_id INTEGER NOT NULL UNIQUE REFERENCES places(id),
+      -- Floor maps: one drawing per place; devices get a position, specs, links, an internet source
+      -- and detachable components from a per-location inventory.
+      CREATE TABLE floor_maps (
+        id SERIAL PRIMARY KEY,
+        place_id INTEGER NOT NULL UNIQUE REFERENCES places(id) ON DELETE CASCADE,
         name TEXT NOT NULL,
         floor TEXT,
         image_file TEXT NOT NULL,
         image_width INTEGER NOT NULL,
         image_height INTEGER NOT NULL,
-        created_by INTEGER REFERENCES users(id),
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
-      CREATE TABLE IF NOT EXISTS floor_map_access (
-        map_id INTEGER NOT NULL REFERENCES floor_maps(id),
-        user_id INTEGER NOT NULL REFERENCES users(id),
+      CREATE TABLE floor_map_access (
+        map_id INTEGER NOT NULL REFERENCES floor_maps(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         permission TEXT NOT NULL CHECK (permission IN ('none', 'view', 'edit')),
         PRIMARY KEY (map_id, user_id)
       );
-      CREATE TABLE IF NOT EXISTS device_specs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        device_id INTEGER NOT NULL REFERENCES devices(id),
+      CREATE TABLE device_specs (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
         key TEXT NOT NULL,
         value TEXT NOT NULL,
         position INTEGER NOT NULL DEFAULT 0
       );
-      CREATE TABLE IF NOT EXISTS device_links (
-        child_id INTEGER NOT NULL REFERENCES devices(id),
-        parent_id INTEGER NOT NULL REFERENCES devices(id),
+      CREATE TABLE device_links (
+        child_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        parent_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
         PRIMARY KEY (child_id, parent_id),
-        CHECK (child_id != parent_id)
+        CHECK (child_id <> parent_id)
       );
-      CREATE TABLE IF NOT EXISTS components (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        location_id INTEGER NOT NULL REFERENCES locations(id),
+      CREATE TABLE components (
+        id SERIAL PRIMARY KEY,
+        location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
         name TEXT NOT NULL,
         kind TEXT NOT NULL DEFAULT 'internal' CHECK (kind IN ('internal', 'external')),
         spec TEXT,
         serial_number TEXT,
-        device_id INTEGER REFERENCES devices(id),
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
-      CREATE INDEX IF NOT EXISTS idx_specs_device ON device_specs(device_id);
-      CREATE INDEX IF NOT EXISTS idx_links_parent ON device_links(parent_id);
-      CREATE INDEX IF NOT EXISTS idx_components_location ON components(location_id);
-      CREATE INDEX IF NOT EXISTS idx_components_device ON components(device_id);
-      CREATE INDEX IF NOT EXISTS idx_devices_net_via ON devices(net_via_id);
 
-      -- Clean up related rows whatever code path removes a device (delete, decommission, ...).
-      CREATE TRIGGER IF NOT EXISTS trg_device_deleted AFTER DELETE ON devices BEGIN
-        DELETE FROM device_specs WHERE device_id = OLD.id;
-        DELETE FROM device_links WHERE child_id = OLD.id OR parent_id = OLD.id;
-        UPDATE components SET device_id = NULL WHERE device_id = OLD.id;
-        UPDATE devices SET net_via_id = NULL WHERE net_via_id = OLD.id;
-      END;
-      CREATE TRIGGER IF NOT EXISTS trg_place_deleted AFTER DELETE ON places BEGIN
-        DELETE FROM floor_map_access WHERE map_id IN (SELECT id FROM floor_maps WHERE place_id = OLD.id);
-        DELETE FROM floor_maps WHERE place_id = OLD.id;
-      END;
-      CREATE TRIGGER IF NOT EXISTS trg_user_deleted AFTER DELETE ON users BEGIN
-        DELETE FROM floor_map_access WHERE user_id = OLD.id;
-      END;
-    `);
+      -- Sessions (express-session store in lib/sessionStore.js).
+      CREATE TABLE sessions (
+        sid TEXT PRIMARY KEY,
+        sess TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL
+      );
 
-    // Categories decide what a device can have: main devices get specs and components,
-    // dependent devices link to main/network devices, network devices are internet sources.
-    const types = [
-      ['pc', 'main'], ['laptop', 'main'], ['server', 'main'],
-      ['printer', 'dependent'], ['printer & scanner', 'dependent'], ['scanner', 'dependent'],
-      ['barcode printer', 'dependent'], ['barcode scanner', 'dependent'], ['finger print', 'dependent'],
-      ['monitor', 'dependent'], ['touch screen', 'dependent'], ['projector', 'dependent'],
-      ['camera', 'dependent'], ['ip camera', 'dependent'], ['speaker', 'dependent'], ['mic', 'dependent'],
-      ['volume', 'dependent'],
-      ['router', 'network'], ['switch', 'network'], ['access point', 'network'], ['internet point', 'network'],
-      ['flash internet', 'network'], ['rack', 'network'], ['ups', 'network'], ['dvr/nvr', 'network'],
-      ['amplifier', 'network'],
-      ['phone', 'other'], ['tablet', 'other'], ['other', 'other'],
-    ];
-    const upsert = db.prepare(`
-      INSERT INTO device_types (name, category, icon) VALUES (?, ?, ?)
-      ON CONFLICT(name) DO UPDATE SET category = excluded.category, icon = COALESCE(device_types.icon, excluded.icon)
-    `);
-    const icon = (name) => name.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    types.forEach(([name, category]) => upsert.run(name, category, icon(name)));
+      CREATE INDEX idx_devices_place ON devices(place_id);
+      CREATE INDEX idx_devices_net_via ON devices(net_via_id);
+      CREATE INDEX idx_places_location ON places(location_id);
+      CREATE INDEX idx_todos_location ON todos(location_id);
+      CREATE INDEX idx_todos_type_creator ON todos(type, created_by);
+      CREATE INDEX idx_activity_created ON activity_log(created_at);
+      CREATE INDEX idx_decom_req_device ON decommission_requests(device_id, status);
+      CREATE INDEX idx_decom_devices_location ON decommissioned_devices(location_id);
+      CREATE INDEX idx_specs_device ON device_specs(device_id);
+      CREATE INDEX idx_links_parent ON device_links(parent_id);
+      CREATE INDEX idx_components_location ON components(location_id);
+      CREATE INDEX idx_components_device ON components(device_id);
+      CREATE INDEX idx_sessions_expires ON sessions(expires_at);
+    `,
   },
 ];
 
-function runMigrations() {
-  const current = db.pragma('user_version', { simple: true });
-  migrations.slice(current).forEach((migrate, i) => {
-    const version = current + i + 1;
-    db.transaction(() => {
-      migrate();
-      db.pragma(`user_version = ${version}`);
-    })();
-  });
+// Categories decide what a device can have: main devices get specs and components,
+// dependent devices link to main/network devices, network devices are internet sources.
+const DEVICE_TYPES = [
+  ['pc', 'main'], ['laptop', 'main'], ['server', 'main'],
+  ['printer', 'dependent'], ['printer & scanner', 'dependent'], ['scanner', 'dependent'],
+  ['barcode printer', 'dependent'], ['barcode scanner', 'dependent'], ['finger print', 'dependent'],
+  ['monitor', 'dependent'], ['touch screen', 'dependent'], ['projector', 'dependent'],
+  ['camera', 'dependent'], ['ip camera', 'dependent'], ['speaker', 'dependent'], ['mic', 'dependent'],
+  ['volume', 'dependent'],
+  ['router', 'network'], ['switch', 'network'], ['access point', 'network'], ['internet point', 'network'],
+  ['flash internet', 'network'], ['rack', 'network'], ['ups', 'network'], ['dvr/nvr', 'network'],
+  ['amplifier', 'network'],
+  ['phone', 'other'], ['tablet', 'other'], ['other', 'other'],
+];
+const iconName = (name) => name.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+async function runMigrations(db) {
+  await db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  const done = new Set((await db.all('SELECT version FROM schema_migrations')).map((r) => r.version));
+  for (let i = 0; i < migrations.length; i += 1) {
+    const version = i + 1;
+    if (done.has(version)) continue;
+    // eslint-disable-next-line no-await-in-loop
+    await db.tx(async () => {
+      await db.exec(migrations[i].sql);
+      await db.run('INSERT INTO schema_migrations (version, name) VALUES (?, ?)', version, migrations[i].name);
+    });
+  }
 }
 
-// ---------- seed ----------
-function seed() {
-  db.transaction(() => {
-    if (db.prepare('SELECT COUNT(*) AS c FROM device_types').get().c === 0) {
-      const insert = db.prepare('INSERT INTO device_types (name) VALUES (?)');
-      ['laptop', 'phone', 'tablet', 'monitor', 'other'].forEach((n) => insert.run(n));
+async function seed(db) {
+  await db.tx(async () => {
+    for (const [name, category] of DEVICE_TYPES) {
+      // eslint-disable-next-line no-await-in-loop
+      await db.run(`INSERT INTO device_types (name, category, icon) VALUES (?, ?, ?)
+                    ON CONFLICT (name) DO UPDATE SET category = excluded.category,
+                      icon = COALESCE(device_types.icon, excluded.icon)`, name, category, iconName(name));
     }
-
-    if (db.prepare('SELECT COUNT(*) AS c FROM locations').get().c === 0) {
-      const { lastInsertRowid } = db.prepare('INSERT INTO locations (name) VALUES (?)').run('Main Office');
-      db.prepare('INSERT INTO places (location_id, name) VALUES (?, ?)').run(lastInsertRowid, 'Floor 1');
+    if ((await db.get('SELECT COUNT(*) AS c FROM locations')).c === 0) {
+      const lid = await db.insert('INSERT INTO locations (name) VALUES (?)', 'Main Office');
+      await db.run('INSERT INTO places (location_id, name) VALUES (?, ?)', lid, 'Floor 1');
     }
-
-    const hasUsers = db.prepare('SELECT COUNT(*) AS c FROM users').get().c > 0;
-    const mainOffice = db.prepare('SELECT id FROM locations WHERE name = ?').get('Main Office');
-    const locId = mainOffice ? mainOffice.id : null;
-    const insertUser = db.prepare(
-      'INSERT INTO users (username, password_hash, role, location_id) VALUES (?, ?, ?, ?)'
+    const hasUsers = (await db.get('SELECT COUNT(*) AS c FROM users')).c > 0;
+    if (hasUsers) return;
+    const main = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
+    const addUser = (u, p, r, l) => db.run(
+      'INSERT INTO users (username, password_hash, role, location_id) VALUES (?, ?, ?, ?)',
+      u, hashPassword(p), r, l
     );
-
     if (config.seedDemoUsers) {
       // Local development / tests only. Never enabled in production by default.
-      const demo = [
-        ['admin', 'admin123', 'admin', null],
-        ['user', 'user123', 'user', locId],
-        ['provider', 'provider123', 'provider', locId],
-        ['viewer', 'viewer123', 'viewer', locId],
-      ];
-      if (!hasUsers) demo.forEach(([u, p, r, l]) => insertUser.run(u, hashPassword(p), r, l));
-    } else if (!hasUsers) {
-      // Production first run: create one admin with a password from env, or a random one shown once.
+      await addUser('admin', 'admin123', 'admin', null);
+      await addUser('user', 'user123', 'user', main?.id ?? null);
+      await addUser('provider', 'provider123', 'provider', main?.id ?? null);
+      await addUser('viewer', 'viewer123', 'viewer', main?.id ?? null);
+    } else {
+      // Production first run: one admin with the password from ADMIN_PASSWORD, or a random one shown once.
       const password = config.initialAdminPassword || crypto.randomBytes(12).toString('base64url');
-      insertUser.run('admin', hashPassword(password), 'admin', null);
+      await addUser('admin', password, 'admin', null);
       if (!config.initialAdminPassword) {
         console.log(`[setup] Created user "admin" with password: ${password}  (change it after first login)`);
       }
     }
-  })();
+  });
 }
 
 /** In production, warn loudly if any account still uses a well-known demo password. */
-function warnAboutDemoPasswords() {
+async function warnAboutDemoPasswords(db) {
   if (!config.isProduction) return;
   const bcrypt = require('bcryptjs');
-  const legacy = (pw) => crypto.createHash('sha256').update(pw).digest('hex');
   const demo = { admin: 'admin123', user: 'user123', provider: 'provider123', viewer: 'viewer123' };
   for (const [username, pw] of Object.entries(demo)) {
-    const row = db.prepare('SELECT password_hash FROM users WHERE username = ?').get(username);
-    if (!row) continue;
-    const weak = row.password_hash === legacy(pw)
-      || (row.password_hash.startsWith('$2') && bcrypt.compareSync(pw, row.password_hash));
-    if (weak) console.warn(`[security] User "${username}" still uses the demo password. Change it now.`);
+    // eslint-disable-next-line no-await-in-loop
+    const row = await db.get('SELECT password_hash FROM users WHERE username = ?', username);
+    if (row?.password_hash?.startsWith('$2') && bcrypt.compareSync(pw, row.password_hash)) {
+      console.warn(`[security] User "${username}" still uses the demo password. Change it now.`);
+    }
   }
 }
 
-runMigrations();
-seed();
-warnAboutDemoPasswords();
+let instance = null;
+const ready = (async () => {
+  instance = await connect({ databaseUrl: config.databaseUrl, pgliteDir: config.pgliteDir });
+  if (config.isTest && config.databaseUrl) {
+    // Test runs against a real Postgres start from an empty schema (only ever with TEST_DATABASE_URL).
+    await instance.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  }
+  await runMigrations(instance);
+  await seed(instance);
+  await warnAboutDemoPasswords(instance);
+  return instance;
+})();
+ready.catch((err) => {
+  console.error('Database start-up failed:', err);
+  process.exitCode = 1;
+});
+
+const call = (method) => async (...args) => (await ready)[method](...args);
+
+const db = {
+  ready,
+  get: call('get'),
+  all: call('all'),
+  run: call('run'),
+  insert: call('insert'),
+  exec: call('exec'),
+  tx: call('tx'),
+  close: async () => (await ready).close(),
+  get kind() { return instance?.driver.kind; },
+  hashPassword,
+};
 
 module.exports = db;
-module.exports.hashPassword = hashPassword;

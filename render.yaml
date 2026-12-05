@@ -1,0 +1,27 @@
+# Render Blueprint: one free web service that runs the API and serves the React app.
+# Data lives in Supabase (Postgres + a private Storage bucket for the floor-map drawings).
+# Secrets marked "sync: false" are entered by you in the Render dashboard; they are never stored in git.
+services:
+  - type: web
+    name: it-handel
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build && cd server && npm ci --omit=dev
+    startCommand: cd server && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL        # Supabase > Connect > Session pooler connection string
+        sync: false
+      - key: SUPABASE_URL        # Supabase > Project Settings > API > Project URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY # Supabase > Project Settings > API keys > service_role (secret)
+        sync: false
+      - key: ADMIN_PASSWORD      # first login password for "admin" (long and unique)
+        sync: false
