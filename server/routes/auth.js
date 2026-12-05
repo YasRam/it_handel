@@ -29,7 +29,7 @@ router.post('/login', loginLimiter, wrap(async (req, res) => {
   if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
     throw badRequest('Username and password required');
   }
-  const row = db.prepare('SELECT id, password_hash FROM users WHERE username = ?').get(username.trim());
+  const row = await db.get('SELECT id, password_hash FROM users WHERE username = ?', username.trim());
   // Compare against a dummy hash when the user does not exist, so timing does not reveal valid usernames.
   const { ok, needsRehash } = await verifyPassword(password, row ? row.password_hash : DUMMY_HASH);
   if (!row || !ok) throw new HttpError(401, 'Invalid username or password');
@@ -37,7 +37,7 @@ router.post('/login', loginLimiter, wrap(async (req, res) => {
   if (needsRehash) {
     // Upgrade old unsalted SHA-256 hash to bcrypt transparently.
     const hash = await hashPasswordAsync(password);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, row.id);
+    await db.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, row.id);
   }
 
   // New session id on login prevents session fixation.
@@ -45,7 +45,7 @@ router.post('/login', loginLimiter, wrap(async (req, res) => {
   req.session.userId = row.id;
   await saveSession(req);
 
-  res.json({ user: toPublicUser(selectUser.get(row.id)) });
+  res.json({ user: toPublicUser(await selectUser.get(row.id)) });
 }));
 
 router.post('/logout', (req, res, next) => {

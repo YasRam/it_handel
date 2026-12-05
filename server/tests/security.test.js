@@ -13,24 +13,23 @@ const app = require('../app');
 const db = require('../db');
 const { hashPassword } = require('../db');
 
-const MAIN_LOC = () => db.prepare("SELECT id FROM locations WHERE name = 'Main Office'").get().id;
-const mainPlace = () => db.prepare('SELECT id FROM places WHERE location_id = ? LIMIT 1').get(MAIN_LOC()).id;
+const MAIN_LOC = async () => (await db.get("SELECT id FROM locations WHERE name = 'Main Office'")).id;
+const mainPlace = async () => (await db.get('SELECT id FROM places WHERE location_id = ? LIMIT 1', await MAIN_LOC())).id;
 
-function branch() {
-  let loc = db.prepare("SELECT id FROM locations WHERE name = 'Branch'").get();
+async function branch() {
+  let loc = await db.get("SELECT id FROM locations WHERE name = 'Branch'");
   if (!loc) {
-    const { lastInsertRowid } = db.prepare("INSERT INTO locations (name) VALUES ('Branch')").run();
-    db.prepare("INSERT INTO places (location_id, name) VALUES (?, 'Branch Room')").run(lastInsertRowid);
+    const lastInsertRowid = await db.insert("INSERT INTO locations (name) VALUES ('Branch')");
+    await db.run("INSERT INTO places (location_id, name) VALUES (?, 'Branch Room')", lastInsertRowid);
     loc = { id: lastInsertRowid };
   }
-  const place = db.prepare('SELECT id FROM places WHERE location_id = ?').get(loc.id);
+  const place = await db.get('SELECT id FROM places WHERE location_id = ?', loc.id);
   return { locId: loc.id, placeId: place.id };
 }
 
-function makeUser(username, role, locationId, password = 'password123') {
-  db.prepare('DELETE FROM users WHERE username = ?').run(username);
-  const { lastInsertRowid } = db.prepare('INSERT INTO users (username, password_hash, role, location_id) VALUES (?, ?, ?, ?)')
-    .run(username, hashPassword(password), role, locationId);
+async function makeUser(username, role, locationId, password = 'password123') {
+  await db.run('DELETE FROM users WHERE username = ?', username);
+  const lastInsertRowid = await db.insert('INSERT INTO users (username, password_hash, role, location_id) VALUES (?, ?, ?, ?)', username, hashPassword(password), role, locationId);
   return lastInsertRowid;
 }
 
@@ -41,32 +40,31 @@ async function login(username, password) {
   return agent;
 }
 
-const addDevice = (placeId) =>
-  db.prepare("INSERT INTO devices (type, status, place_id) VALUES ('laptop', 'active', ?)").run(placeId).lastInsertRowid;
+const addDevice = async (placeId) =>
+  await db.insert("INSERT INTO devices (type, status, place_id) VALUES ('laptop', 'active', ?)", placeId);
 
-function addRequest(deviceId, userId) {
-  return db.prepare("INSERT INTO decommission_requests (device_id, requested_by, status) VALUES (?, ?, 'pending')")
-    .run(deviceId, userId).lastInsertRowid;
+async function addRequest(deviceId, userId) {
+  return await db.insert("INSERT INTO decommission_requests (device_id, requested_by, status) VALUES (?, ?, 'pending')", deviceId, userId);
 }
 
-beforeEach(() => {
-  db.prepare('DELETE FROM decommission_requests').run();
-  db.prepare('DELETE FROM decommissioned_devices').run();
-  db.prepare('DELETE FROM devices').run();
+beforeEach(async () => {
+  await db.run('DELETE FROM decommission_requests');
+  await db.run('DELETE FROM decommissioned_devices');
+  await db.run('DELETE FROM devices');
 });
 
 describe('Passwords', () => {
-  it('stores new passwords with bcrypt, not SHA-256', () => {
-    const row = db.prepare("SELECT password_hash FROM users WHERE username = 'admin'").get();
+  it('stores new passwords with bcrypt, not SHA-256', async () => {
+    const row = await db.get("SELECT password_hash FROM users WHERE username = 'admin'");
     assert.match(row.password_hash, /^\$2[aby]\$/);
   });
 
   it('upgrades a legacy SHA-256 hash to bcrypt on successful login', async () => {
     const legacy = crypto.createHash('sha256').update('legacypass1').digest('hex');
-    db.prepare('DELETE FROM users WHERE username = ?').run('legacy');
-    db.prepare("INSERT INTO users (username, password_hash, role) VALUES ('legacy', ?, 'user')").run(legacy);
+    await db.run('DELETE FROM users WHERE username = ?', 'legacy');
+    await db.run("INSERT INTO users (username, password_hash, role) VALUES ('legacy', ?, 'user')", legacy);
     await login('legacy', 'legacypass1');
-    const row = db.prepare("SELECT password_hash FROM users WHERE username = 'legacy'").get();
+    const row = await db.get("SELECT password_hash FROM users WHERE username = 'legacy'");
     assert.match(row.password_hash, /^\$2[aby]\$/);
     await login('legacy', 'legacypass1'); // still works after upgrade
   });
@@ -99,17 +97,17 @@ describe('Sessions', () => {
   });
 
   it('a deleted user loses access immediately', async () => {
-    makeUser('temp-user', 'user', MAIN_LOC());
+    await makeUser('temp-user', 'user', await MAIN_LOC());
     const agent = await login('temp-user', 'password123');
-    db.prepare("DELETE FROM users WHERE username = 'temp-user'").run();
+    await db.run("DELETE FROM users WHERE username = 'temp-user'");
     const res = await agent.get('/api/todos');
     assert.strictEqual(res.status, 401);
   });
 
   it('a role change takes effect without logging in again', async () => {
-    makeUser('demoted', 'provider', MAIN_LOC());
+    await makeUser('demoted', 'provider', await MAIN_LOC());
     const agent = await login('demoted', 'password123');
-    db.prepare("UPDATE users SET role = 'viewer' WHERE username = 'demoted'").run();
+    await db.run("UPDATE users SET role = 'viewer' WHERE username = 'demoted'");
     const res = await agent.post('/api/device-types').send({ name: 'drone' });
     assert.strictEqual(res.status, 403);
   });
@@ -140,18 +138,18 @@ describe('Admin safety', () => {
 
 describe('Decommissioning across locations', () => {
   it('a user cannot request decommission of a device in another location', async () => {
-    const { placeId } = branch();
-    const deviceId = addDevice(placeId);
+    const { placeId } = await branch();
+    const deviceId = await addDevice(placeId);
     const user = await login('user', 'user123');
     const res = await user.post('/api/decommission-requests').send({ device_id: deviceId });
     assert.strictEqual(res.status, 403);
   });
 
   it('a provider only sees pending requests from their own location', async () => {
-    const { placeId } = branch();
-    const userId = db.prepare("SELECT id FROM users WHERE username = 'user'").get().id;
-    addRequest(addDevice(placeId), userId);
-    const ownReq = addRequest(addDevice(mainPlace()), userId);
+    const { placeId } = await branch();
+    const userId = (await db.get("SELECT id FROM users WHERE username = 'user'")).id;
+    await addRequest(await addDevice(placeId), userId);
+    const ownReq = await addRequest(await addDevice(await mainPlace()), userId);
     const provider = await login('provider', 'provider123');
     const res = await provider.get('/api/decommission-requests');
     assert.strictEqual(res.status, 200);
@@ -159,46 +157,46 @@ describe('Decommissioning across locations', () => {
   });
 
   it('a provider cannot approve a request from another location', async () => {
-    const { placeId } = branch();
-    const deviceId = addDevice(placeId);
-    const userId = db.prepare("SELECT id FROM users WHERE username = 'user'").get().id;
-    const reqId = addRequest(deviceId, userId);
+    const { placeId } = await branch();
+    const deviceId = await addDevice(placeId);
+    const userId = (await db.get("SELECT id FROM users WHERE username = 'user'")).id;
+    const reqId = await addRequest(deviceId, userId);
     const provider = await login('provider', 'provider123');
     const res = await provider.post(`/api/decommission-requests/${reqId}/approve`);
     assert.strictEqual(res.status, 403);
-    assert.ok(db.prepare('SELECT id FROM devices WHERE id = ?').get(deviceId), 'device must still exist');
+    assert.ok(await db.get('SELECT id FROM devices WHERE id = ?', deviceId), 'device must still exist');
   });
 
   it('a provider can reject a request from their own location', async () => {
-    const deviceId = addDevice(mainPlace());
-    const userId = db.prepare("SELECT id FROM users WHERE username = 'user'").get().id;
-    const reqId = addRequest(deviceId, userId);
+    const deviceId = await addDevice(await mainPlace());
+    const userId = (await db.get("SELECT id FROM users WHERE username = 'user'")).id;
+    const reqId = await addRequest(deviceId, userId);
     const provider = await login('provider', 'provider123');
     const res = await provider.post(`/api/decommission-requests/${reqId}/reject`);
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(db.prepare('SELECT status FROM decommission_requests WHERE id = ?').get(reqId).status, 'rejected');
-    assert.ok(db.prepare('SELECT id FROM devices WHERE id = ?').get(deviceId));
+    assert.strictEqual((await db.get('SELECT status FROM decommission_requests WHERE id = ?', reqId)).status, 'rejected');
+    assert.ok(await db.get('SELECT id FROM devices WHERE id = ?', deviceId));
   });
 
   it('approving moves the device atomically and closes the request', async () => {
-    const deviceId = addDevice(mainPlace());
-    const userId = db.prepare("SELECT id FROM users WHERE username = 'user'").get().id;
-    const reqId = addRequest(deviceId, userId);
+    const deviceId = await addDevice(await mainPlace());
+    const userId = (await db.get("SELECT id FROM users WHERE username = 'user'")).id;
+    const reqId = await addRequest(deviceId, userId);
     const provider = await login('provider', 'provider123');
     assert.strictEqual((await provider.post(`/api/decommission-requests/${reqId}/approve`)).status, 200);
-    assert.strictEqual(db.prepare('SELECT id FROM devices WHERE id = ?').get(deviceId), undefined);
-    assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM decommissioned_devices WHERE original_device_id = ?').get(deviceId).c, 1);
-    assert.strictEqual(db.prepare('SELECT status FROM decommission_requests WHERE id = ?').get(reqId).status, 'approved');
+    assert.strictEqual(await db.get('SELECT id FROM devices WHERE id = ?', deviceId), undefined);
+    assert.strictEqual((await db.get('SELECT COUNT(*) AS c FROM decommissioned_devices WHERE original_device_id = ?', deviceId)).c, 1);
+    assert.strictEqual((await db.get('SELECT status FROM decommission_requests WHERE id = ?', reqId)).status, 'approved');
   });
 });
 
 describe('Bulk import', () => {
   it('a user cannot import devices into another location by passing its place_id', async () => {
-    const { placeId } = branch();
+    const { placeId } = await branch();
     const user = await login('user', 'user123');
     const res = await user.post('/api/devices/bulk').send({ devices: [{ type: 'laptop', place_id: placeId }] });
     assert.strictEqual(res.status, 403);
-    assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM devices').get().c, 0);
+    assert.strictEqual((await db.get('SELECT COUNT(*) AS c FROM devices')).c, 0);
   });
 
   it('a bad row rejects the whole import (nothing half-inserted)', async () => {
@@ -207,7 +205,7 @@ describe('Bulk import', () => {
       devices: [{ type: 'laptop' }, { type: 'phone', place_id: 999999 }],
     });
     assert.strictEqual(res.status, 400);
-    assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM devices').get().c, 0);
+    assert.strictEqual((await db.get('SELECT COUNT(*) AS c FROM devices')).c, 0);
   });
 
   it('a viewer cannot import devices', async () => {

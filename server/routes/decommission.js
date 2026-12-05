@@ -18,40 +18,40 @@ function readInfo(body = {}) {
 }
 
 /** Pending request + its device, checked against the current user's location. */
-function loadPendingRequest(req) {
+async function loadPendingRequest(req) {
   const id = toId(req.params.id);
-  const rec = id && db.prepare("SELECT * FROM decommission_requests WHERE id = ? AND status = 'pending'").get(id);
+  const rec = id && await db.get("SELECT * FROM decommission_requests WHERE id = ? AND status = 'pending'", id);
   if (!rec) throw notFound('Request not found or already processed');
-  const device = db.prepare('SELECT * FROM devices WHERE id = ?').get(rec.device_id);
+  const device = await db.get('SELECT * FROM devices WHERE id = ?', rec.device_id);
   if (!device) {
-    db.prepare("UPDATE decommission_requests SET status = 'cancelled' WHERE id = ?").run(rec.id);
+    await db.run("UPDATE decommission_requests SET status = 'cancelled' WHERE id = ?", rec.id);
     throw notFound('Device not found');
   }
-  if (!canAccessDevice(req.user, device)) throw forbidden('This request belongs to another location');
+  if (!await canAccessDevice(req.user, device)) throw forbidden('This request belongs to another location');
   return { rec, device };
 }
 
 // Any non-viewer may request decommissioning of a device in their own location.
-router.post('/decommission-requests', requireAuth, requireWriter, (req, res) => {
+router.post('/decommission-requests', requireAuth, requireWriter, async (req, res) => {
   const deviceId = toId(req.body?.device_id);
   if (!deviceId) throw badRequest('Device ID is required');
-  const device = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
+  const device = await db.get('SELECT * FROM devices WHERE id = ?', deviceId);
   if (!device) throw notFound('Device not found');
-  if (!canAccessDevice(req.user, device)) throw forbidden();
-  if (db.prepare("SELECT id FROM decommission_requests WHERE device_id = ? AND status = 'pending'").get(deviceId)) {
+  if (!await canAccessDevice(req.user, device)) throw forbidden();
+  if (await db.get("SELECT id FROM decommission_requests WHERE device_id = ? AND status = 'pending'", deviceId)) {
     throw badRequest('Decommission request already pending for this device');
   }
   const info = readInfo(req.body);
-  const { lastInsertRowid } = db.prepare(`
+  const lastInsertRowid = await db.insert(`
     INSERT INTO decommission_requests (device_id, requested_by, technical_condition, reason_for_decommissioning, decommissioning_date, status)
     VALUES (?, ?, ?, ?, ?, 'pending')
-  `).run(deviceId, req.user.id, info.technical_condition, info.reason_for_decommissioning, info.decommissioning_date);
-  logActivity(req.user.id, 'request_decommission', 'device', deviceId, deviceLocationId(device));
-  res.status(201).json(db.prepare('SELECT * FROM decommission_requests WHERE id = ?').get(lastInsertRowid));
+  `, deviceId, req.user.id, info.technical_condition, info.reason_for_decommissioning, info.decommissioning_date);
+  await logActivity(req.user.id, 'request_decommission', 'device', deviceId, await deviceLocationId(device));
+  res.status(201).json(await db.get('SELECT * FROM decommission_requests WHERE id = ?', lastInsertRowid));
 });
 
 // Admin sees all pending requests; provider only those for devices in their location.
-router.get('/decommission-requests', requireAuth, requireRole('admin', 'provider'), (req, res) => {
+router.get('/decommission-requests', requireAuth, requireRole('admin', 'provider'), async (req, res) => {
   const base = `
     SELECT dr.*, d.type, d.model, d.serial_number, u.username AS requested_by_name, p.location_id
     FROM decommission_requests dr
@@ -60,25 +60,25 @@ router.get('/decommission-requests', requireAuth, requireRole('admin', 'provider
     LEFT JOIN places p ON d.place_id = p.id
     WHERE dr.status = 'pending'`;
   const rows = req.user.role === 'admin'
-    ? db.prepare(`${base} ORDER BY dr.created_at DESC`).all()
-    : db.prepare(`${base} AND p.location_id = ? ORDER BY dr.created_at DESC`).all(req.user.location_id || -1);
+    ? await db.all(`${base} ORDER BY dr.created_at DESC`)
+    : await db.all(`${base} AND p.location_id = ? ORDER BY dr.created_at DESC`, req.user.location_id || -1);
   res.json(rows);
 });
 
-router.post('/decommission-requests/:id/approve', requireAuth, requireRole('admin', 'provider'), (req, res) => {
-  const { rec, device } = loadPendingRequest(req);
-  const moved = decommissionDevice(device, rec, req.user.id, rec.id);
+router.post('/decommission-requests/:id/approve', requireAuth, requireRole('admin', 'provider'), async (req, res) => {
+  const { rec, device } = await loadPendingRequest(req);
+  const moved = await decommissionDevice(device, rec, req.user.id, rec.id);
   res.json({ request: { ...rec, status: 'approved' }, device: moved });
 });
 
-router.post('/decommission-requests/:id/reject', requireAuth, requireRole('admin', 'provider'), (req, res) => {
-  const { rec, device } = loadPendingRequest(req);
-  db.prepare("UPDATE decommission_requests SET status = 'rejected' WHERE id = ?").run(rec.id);
-  logActivity(req.user.id, 'reject_decommission', 'device', device.id, deviceLocationId(device));
+router.post('/decommission-requests/:id/reject', requireAuth, requireRole('admin', 'provider'), async (req, res) => {
+  const { rec, device } = await loadPendingRequest(req);
+  await db.run("UPDATE decommission_requests SET status = 'rejected' WHERE id = ?", rec.id);
+  await logActivity(req.user.id, 'reject_decommission', 'device', device.id, await deviceLocationId(device));
   res.json({ ...rec, status: 'rejected' });
 });
 
-router.get('/decommissioned-devices', requireAuth, (req, res) => {
+router.get('/decommissioned-devices', requireAuth, async (req, res) => {
   const base = 'SELECT dd.*, l.name AS location_name FROM decommissioned_devices dd LEFT JOIN locations l ON dd.location_id = l.id';
   let lid = null;
   if (req.user.role === 'admin') {
@@ -89,8 +89,8 @@ router.get('/decommissioned-devices', requireAuth, (req, res) => {
     if (req.query.location_id && !canAccessLocation(req.user, req.query.location_id)) throw forbidden();
   }
   const rows = lid
-    ? db.prepare(`${base} WHERE dd.location_id = ? ORDER BY dd.decommissioned_at DESC`).all(lid)
-    : db.prepare(`${base} ORDER BY dd.decommissioned_at DESC`).all();
+    ? await db.all(`${base} WHERE dd.location_id = ? ORDER BY dd.decommissioned_at DESC`, lid)
+    : await db.all(`${base} ORDER BY dd.decommissioned_at DESC`);
   res.json(rows);
 });
 

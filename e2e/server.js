@@ -10,7 +10,10 @@ const path = require('path');
 const PORT = Number(process.env.E2E_PORT || 4100);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'it-handel-e2e-'));
 process.env.NODE_ENV = 'development'; // demo users, non-secure cookies over http://localhost
-process.env.DB_PATH = path.join(tmp, 'e2e.db');
+process.env.PGLITE_DIR = path.join(tmp, 'pglite'); // fresh embedded Postgres
+delete process.env.DATABASE_URL;
+delete process.env.SUPABASE_URL;
+process.env.SERVE_FRONTEND = 'false'; // served below
 process.env.UPLOADS_DIR = path.join(tmp, 'uploads');
 process.env.ALLOWED_ORIGINS = `http://localhost:${PORT}`;
 process.env.TRUST_PROXY = '1'; // lets the rate-limit test use its own client IP
@@ -29,9 +32,12 @@ const app = express();
 app.use(api);
 app.use(express.static(build));
 app.get('*', (req, res) => res.sendFile(path.join(build, 'index.html')));
-const server = app.listen(PORT, () => console.log(`e2e server on http://localhost:${PORT} (data in ${tmp})`));
+let server;
+require(path.join(serverDir, 'db')).ready.then(() => {
+  server = app.listen(PORT, () => console.log(`e2e server on http://localhost:${PORT} (data in ${tmp})`));
+});
 
-const stop = () => server.close(() => {
+const stop = () => (server ? server.close.bind(server) : (cb) => cb())(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(0);
 });

@@ -14,20 +14,20 @@ const request = require('supertest');
 const app = require('../app');
 const db = require('../db');
 
-function clearTodos() {
-  db.prepare('DELETE FROM todos').run();
+async function clearTodos() {
+  await db.run('DELETE FROM todos');
 }
 
-function clearDevices() {
-  db.prepare('DELETE FROM devices').run();
+async function clearDevices() {
+  await db.run('DELETE FROM devices');
 }
 
-function clearDeviceTypes() {
-  db.prepare('DELETE FROM device_types').run();
+async function clearDeviceTypes() {
+  await db.run('DELETE FROM device_types');
 }
 
-beforeEach(() => {
-  clearTodos();
+beforeEach(async () => {
+  await clearTodos();
 });
 
 describe('GET /api/todos', () => {
@@ -38,8 +38,8 @@ describe('GET /api/todos', () => {
   });
 
   it('returns all todos after creating them', async () => {
-    db.prepare('INSERT INTO todos (text, status) VALUES (?, ?)').run('Buy milk', 'task');
-    db.prepare('INSERT INTO todos (text, status) VALUES (?, ?)').run('Walk dog', 'in_progress');
+    await db.run('INSERT INTO todos (text, status) VALUES (?, ?)', 'Buy milk', 'task');
+    await db.run('INSERT INTO todos (text, status) VALUES (?, ?)', 'Walk dog', 'in_progress');
 
     const res = await request(app).get('/api/todos');
     assert.strictEqual(res.status, 200);
@@ -96,8 +96,8 @@ describe('POST /api/todos', () => {
 
 describe('PATCH /api/todos/:id', () => {
   it('updates todo status to in_progress', async () => {
-    const insert = db.prepare('INSERT INTO todos (text, status) VALUES (?, ?)').run('Task 1', 'task');
-    const id = insert.lastInsertRowid;
+    const insert = await db.insert('INSERT INTO todos (text, status) VALUES (?, ?)', 'Task 1', 'task');
+    const id = insert;
 
     const res = await request(app)
       .patch(`/api/todos/${id}`)
@@ -110,8 +110,8 @@ describe('PATCH /api/todos/:id', () => {
   });
 
   it('updates todo status to done', async () => {
-    const insert = db.prepare('INSERT INTO todos (text, status) VALUES (?, ?)').run('Task 2', 'in_progress');
-    const id = insert.lastInsertRowid;
+    const insert = await db.insert('INSERT INTO todos (text, status) VALUES (?, ?)', 'Task 2', 'in_progress');
+    const id = insert;
 
     const res = await request(app)
       .patch(`/api/todos/${id}`)
@@ -123,8 +123,8 @@ describe('PATCH /api/todos/:id', () => {
   });
 
   it('returns 400 for invalid status', async () => {
-    const insert = db.prepare('INSERT INTO todos (text, status) VALUES (?, ?)').run('Task', 'task');
-    const id = insert.lastInsertRowid;
+    const insert = await db.insert('INSERT INTO todos (text, status) VALUES (?, ?)', 'Task', 'task');
+    const id = insert;
 
     const res = await request(app)
       .patch(`/api/todos/${id}`)
@@ -146,13 +146,13 @@ describe('PATCH /api/todos/:id', () => {
 
 describe('DELETE /api/todos/:id', () => {
   it('deletes an existing todo', async () => {
-    const insert = db.prepare('INSERT INTO todos (text, status) VALUES (?, ?)').run('To delete', 'task');
-    const id = insert.lastInsertRowid;
+    const insert = await db.insert('INSERT INTO todos (text, status) VALUES (?, ?)', 'To delete', 'task');
+    const id = insert;
 
     const res = await request(app).delete(`/api/todos/${id}`);
     assert.strictEqual(res.status, 204);
 
-    const todo = db.prepare('SELECT * FROM todos WHERE id = ?').get(id);
+    const todo = await db.get('SELECT * FROM todos WHERE id = ?', id);
     assert.strictEqual(todo, undefined);
   });
 
@@ -164,9 +164,9 @@ describe('DELETE /api/todos/:id', () => {
 
 // ============ DEVICE TYPES ============
 describe('Device Types API', () => {
-  beforeEach(() => {
-    clearDeviceTypes();
-    clearDevices();
+  beforeEach(async () => {
+    await clearDeviceTypes();
+    await clearDevices();
   });
 
   describe('GET /api/device-types', () => {
@@ -177,8 +177,8 @@ describe('Device Types API', () => {
     });
 
     it('returns all device types', async () => {
-      db.prepare('INSERT INTO device_types (name) VALUES (?)').run('laptop');
-      db.prepare('INSERT INTO device_types (name) VALUES (?)').run('phone');
+      await db.run('INSERT INTO device_types (name) VALUES (?)', 'laptop');
+      await db.run('INSERT INTO device_types (name) VALUES (?)', 'phone');
 
       const res = await request(app).get('/api/device-types');
       assert.strictEqual(res.status, 200);
@@ -221,7 +221,7 @@ describe('Device Types API', () => {
     });
 
     it('returns 400 when device type already exists', async () => {
-      db.prepare('INSERT INTO device_types (name) VALUES (?)').run('laptop');
+      await db.run('INSERT INTO device_types (name) VALUES (?)', 'laptop');
 
       const res = await request(app)
         .post('/api/device-types')
@@ -235,8 +235,8 @@ describe('Device Types API', () => {
 
   describe('PUT /api/device-types/:id', () => {
     it('updates an existing device type', async () => {
-      const insert = db.prepare('INSERT INTO device_types (name) VALUES (?)').run('laptop');
-      const id = insert.lastInsertRowid;
+      const insert = await db.insert('INSERT INTO device_types (name) VALUES (?)', 'laptop');
+      const id = insert;
 
       const res = await request(app)
         .put(`/api/device-types/${id}`)
@@ -257,8 +257,8 @@ describe('Device Types API', () => {
     });
 
     it('returns 400 when name is empty', async () => {
-      const insert = db.prepare('INSERT INTO device_types (name) VALUES (?)').run('laptop');
-      const id = insert.lastInsertRowid;
+      const insert = await db.insert('INSERT INTO device_types (name) VALUES (?)', 'laptop');
+      const id = insert;
 
       const res = await request(app)
         .put(`/api/device-types/${id}`)
@@ -269,9 +269,9 @@ describe('Device Types API', () => {
     });
 
     it('returns 400 when name duplicates another type', async () => {
-      db.prepare('INSERT INTO device_types (name) VALUES (?)').run('laptop');
-      const insert = db.prepare('INSERT INTO device_types (name) VALUES (?)').run('phone');
-      const id = insert.lastInsertRowid;
+      await db.run('INSERT INTO device_types (name) VALUES (?)', 'laptop');
+      const insert = await db.insert('INSERT INTO device_types (name) VALUES (?)', 'phone');
+      const id = insert;
 
       const res = await request(app)
         .put(`/api/device-types/${id}`)
@@ -284,13 +284,13 @@ describe('Device Types API', () => {
 
   describe('DELETE /api/device-types/:id', () => {
     it('deletes an existing device type', async () => {
-      const insert = db.prepare('INSERT INTO device_types (name) VALUES (?)').run('laptop');
-      const id = insert.lastInsertRowid;
+      const insert = await db.insert('INSERT INTO device_types (name) VALUES (?)', 'laptop');
+      const id = insert;
 
       const res = await request(app).delete(`/api/device-types/${id}`);
       assert.strictEqual(res.status, 204);
 
-      const type = db.prepare('SELECT * FROM device_types WHERE id = ?').get(id);
+      const type = await db.get('SELECT * FROM device_types WHERE id = ?', id);
       assert.strictEqual(type, undefined);
     });
 
@@ -303,11 +303,11 @@ describe('Device Types API', () => {
 
 // ============ DEVICES ============
 describe('Devices API', () => {
-  beforeEach(() => {
-    clearDeviceTypes();
-    clearDevices();
-    db.prepare('INSERT INTO device_types (name) VALUES (?)').run('laptop');
-    db.prepare('INSERT INTO device_types (name) VALUES (?)').run('phone');
+  beforeEach(async () => {
+    await clearDeviceTypes();
+    await clearDevices();
+    await db.run('INSERT INTO device_types (name) VALUES (?)', 'laptop');
+    await db.run('INSERT INTO device_types (name) VALUES (?)', 'phone');
   });
 
   describe('GET /api/devices', () => {
@@ -318,10 +318,10 @@ describe('Devices API', () => {
     });
 
     it('returns all devices', async () => {
-      db.prepare(`
-        INSERT INTO devices (type, model, serial_number, user, status, location, purchase_date, notes)
+      await db.run(`
+        INSERT INTO devices (type, model, serial_number, "user", status, location, purchase_date, notes)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run('laptop', 'MacBook', 'SN001', 'Alice', 'active', 'Office', '2024-01-15', 'Notes');
+      `, 'laptop', 'MacBook', 'SN001', 'Alice', 'active', 'Office', '2024-01-15', 'Notes');
 
       const res = await request(app).get('/api/devices');
       assert.strictEqual(res.status, 200);
@@ -377,10 +377,10 @@ describe('Devices API', () => {
 
   describe('PUT /api/devices/:id', () => {
     it('updates an existing device', async () => {
-      const insert = db.prepare(`
+      const insert = await db.insert(`
         INSERT INTO devices (type, model, status) VALUES (?, ?, ?)
-      `).run('laptop', 'MacBook', 'active');
-      const id = insert.lastInsertRowid;
+      `, 'laptop', 'MacBook', 'active');
+      const id = insert;
 
       const res = await request(app)
         .put(`/api/devices/${id}`)
@@ -413,13 +413,13 @@ describe('Devices API', () => {
 
   describe('DELETE /api/devices/:id', () => {
     it('deletes an existing device', async () => {
-      const insert = db.prepare('INSERT INTO devices (type, status) VALUES (?, ?)').run('laptop', 'active');
-      const id = insert.lastInsertRowid;
+      const insert = await db.insert('INSERT INTO devices (type, status) VALUES (?, ?)', 'laptop', 'active');
+      const id = insert;
 
       const res = await request(app).delete(`/api/devices/${id}`);
       assert.strictEqual(res.status, 204);
 
-      const device = db.prepare('SELECT * FROM devices WHERE id = ?').get(id);
+      const device = await db.get('SELECT * FROM devices WHERE id = ?', id);
       assert.strictEqual(device, undefined);
     });
 
@@ -431,8 +431,8 @@ describe('Devices API', () => {
 
   describe('PATCH /api/devices/:id/decommission', () => {
     it('decommissions a device', async () => {
-      const insert = db.prepare('INSERT INTO devices (type, status) VALUES (?, ?)').run('laptop', 'active');
-      const id = insert.lastInsertRowid;
+      const insert = await db.insert('INSERT INTO devices (type, status) VALUES (?, ?)', 'laptop', 'active');
+      const id = insert;
 
       const res = await request(app)
         .patch(`/api/devices/${id}/decommission`)
@@ -509,7 +509,7 @@ describe('Devices API', () => {
 describe('Users API', () => {
   describe('PATCH /api/users/:id - role assignment', () => {
     it('edits a user and assigns provider role correctly', async () => {
-      const user = db.prepare('SELECT id, username, role FROM users WHERE username = ?').get('user');
+      const user = await db.get('SELECT id, username, role FROM users WHERE username = ?', 'user');
       assert.ok(user, 'Test user should exist (seeded by db)');
       assert.strictEqual(user.role, 'user', 'User should start with role user');
 
@@ -521,12 +521,12 @@ describe('Users API', () => {
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.role, 'provider', 'API response should return updated role');
 
-      const updated = db.prepare('SELECT role FROM users WHERE id = ?').get(user.id);
+      const updated = await db.get('SELECT role FROM users WHERE id = ?', user.id);
       assert.strictEqual(updated.role, 'provider', 'Role should be stored correctly in DB');
     });
 
     it('edits a user and assigns viewer role correctly', async () => {
-      const user = db.prepare('SELECT id, username, role FROM users WHERE username = ?').get('provider');
+      const user = await db.get('SELECT id, username, role FROM users WHERE username = ?', 'provider');
       assert.ok(user, 'Provider user should exist from seed');
 
       const res = await request(app)
@@ -537,12 +537,12 @@ describe('Users API', () => {
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.role, 'viewer');
 
-      const updated = db.prepare('SELECT role FROM users WHERE id = ?').get(user.id);
+      const updated = await db.get('SELECT role FROM users WHERE id = ?', user.id);
       assert.strictEqual(updated.role, 'viewer', 'Role should be stored correctly in DB');
     });
 
     it('edits user role from viewer back to user and stores correctly', async () => {
-      const viewerUser = db.prepare('SELECT id, role FROM users WHERE username = ?').get('viewer');
+      const viewerUser = await db.get('SELECT id, role FROM users WHERE username = ?', 'viewer');
       assert.ok(viewerUser, 'Viewer user should exist from seed');
       assert.strictEqual(viewerUser.role, 'viewer');
 
@@ -554,7 +554,7 @@ describe('Users API', () => {
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.role, 'user');
 
-      const updated = db.prepare('SELECT role FROM users WHERE id = ?').get(viewerUser.id);
+      const updated = await db.get('SELECT role FROM users WHERE id = ?', viewerUser.id);
       assert.strictEqual(updated.role, 'user', 'Role should be stored correctly in DB');
     });
   });
