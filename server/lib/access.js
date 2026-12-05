@@ -8,15 +8,15 @@ function canAccessLocation(user, locationId) {
 }
 
 /** Location of a device, derived from its place. */
-function deviceLocationId(device) {
+async function deviceLocationId(device) {
   if (!device || !device.place_id) return null;
-  const place = db.prepare('SELECT location_id FROM places WHERE id = ?').get(device.place_id);
+  const place = await db.get('SELECT location_id FROM places WHERE id = ?', device.place_id);
   return place ? place.location_id : null;
 }
 
-function canAccessDevice(user, device) {
+async function canAccessDevice(user, device) {
   if (user.role === 'admin') return true;
-  const lid = deviceLocationId(device);
+  const lid = await deviceLocationId(device);
   return lid !== null && canAccessLocation(user, lid);
 }
 

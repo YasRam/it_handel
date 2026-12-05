@@ -7,20 +7,23 @@
     "start": "node index.js",
     "dev": "node index.js",
     "test": "node --test tests/*.test.js",
+    "test:postgres": "node --test --test-concurrency=1 tests/*.test.js",
     "import:maps": "node scripts/import-floor-maps.js"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.3.16",
+    "@supabase/supabase-js": "^2.120.0",
     "adm-zip": "^0.6.1",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^11.6.0",
-    "better-sqlite3-session-store": "^0.1.0",
     "cors": "^2.8.5",
     "express": "^4.21.1",
+    "express-async-errors": "^3.1.1",
     "express-rate-limit": "^8.7.5",
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
     "image-size": "^2.3.0",
-    "multer": "^2.5.0"
+    "multer": "^2.5.0",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "supertest": "^7.3.2"

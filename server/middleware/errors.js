@@ -13,7 +13,7 @@ function errorHandler(err, req, res, next) {
   if (err.expose && err.status) {
     return res.status(err.status).json({ error: err.message });
   }
-  if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+  if (err.code === '23505') { // Postgres unique_violation
     return res.status(400).json({ error: 'Duplicate value' });
   }
   // Unknown error: log details on the server, return a generic message to the client.

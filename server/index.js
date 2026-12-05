@@ -1,6 +1,10 @@
 const config = require('./config');
 const app = require('./app');
 
-app.listen(config.port, () => {
-  console.log(`Server running at http://localhost:${config.port} (${config.env})`);
-});
+const db = require('./db');
+
+db.ready.then(() => {
+  app.listen(config.port, () => {
+    console.log(`Server running at http://localhost:${config.port} (${config.env}, database: ${db.kind})`);
+  });
+}).catch(() => process.exit(1));
