@@ -63,6 +63,40 @@ The simplest free setup is below ("Deploy for free"). On your own server:
 - Drawings are stored in `server/uploads` (or `UPLOADS_DIR`), never committed, and only served to users
   who can see the map.
 
+## Helpdesk (tickets)
+
+The **Helpdesk** tab is a full ticketing system linked to devices and floor maps.
+
+- **Tickets**: number (`TK-00012`), title, description, type (incident, service request, problem, change),
+  category, priority, status (new → open → in progress → waiting → resolved → closed), location, device,
+  requester, assignee (admin or provider only), team, followers, links to a problem or change.
+- **Who does what**: users open tickets for their own location and see the ones they requested or follow;
+  they reply, attach files, confirm the fix (close), reopen within 30 days and rate the support (1–5).
+  Admins and providers (support staff) see every ticket, assign, change any field, write **internal notes**
+  that users never see, merge duplicates and delete (admins). Viewers read their location's tickets.
+- **Queues**: all open, assigned to me, my teams, unassigned, overdue, waiting approval, following, done;
+  search by title or number, filters, Excel export.
+- **SLA**: first-response and resolve targets per priority (Settings). "Waiting" pauses the clock;
+  overdue tickets are highlighted and the assignee (or team) is notified once.
+- **Changes** need an admin's approval before work starts. **Problems** group related incidents.
+- **Conversation** with attachments (images show inline, other files only download, 10 MB each),
+  history of every change, saved replies with `{requester}` / `{ticket}`.
+- **Floor maps**: devices with open tickets show a red count; the device panel has *Report a problem*
+  and *View tickets*.
+- **Knowledge base**: articles everyone can search; matching articles are suggested while a user types
+  a new ticket's title.
+- **Reports**: volume, first response and resolve time, SLA on-time %, satisfaction, per technician,
+  per location and the devices with most tickets; Excel export.
+- **Teams** route a location's new tickets; **recurring maintenance** opens tickets on a schedule.
+  Resolved tickets close by themselves after 7 days.
+- **Notifications** in the bell (top bar) for assignments, replies, status changes, approvals and SLA breaches.
+- **E-mail (optional)**: set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` to also send
+  notifications by e-mail (users need an e-mail address, set by an admin under Users). For e-mail to
+  ticket, point an inbound e-mail service (Brevo, Mailgun, Cloudflare Email Workers…) at
+  `POST /api/tickets/inbound-email` with JSON `{from, subject, text}` and header `x-inbound-token` equal to
+  `INBOUND_EMAIL_TOKEN`. Only senders who are users are accepted; `[TK-00012]` in the subject adds a reply.
+- Old "request" tasks were moved into tickets automatically; the To-Do list is for internal tasks only.
+
 ### Importing existing maps (private data)
 
 Building layouts are sensitive, so they are **not** kept in this repository. A maps package is a `.zip`

@@ -166,7 +166,7 @@ function ComponentModal({ device, t, onSave, onClose }) {
 /** Side panel: details of the selected device(s) and the actions available on them. */
 function DevicePanel({
   selected, devices, locationDevices, components, names, canEdit, isAdmin, t,
-  onPick, onClear, onEdit, onPlace, onMoveToMap, onUnplace, onDelete,
+  onPick, onClear, onTickets, onEdit, onPlace, onMoveToMap, onUnplace, onDelete,
   onLink, onUnlink, onMount, onUnmount, onCreateComponent,
 }) {
   const [compFor, setCompFor] = useState(null);
@@ -218,6 +218,17 @@ function DevicePanel({
         {d.user && <><dt>{t('maps.user')}</dt><dd>{d.user}</dd></>}
         {d.notes && <><dt>{t('maps.notes')}</dt><dd>{d.notes}</dd></>}
       </dl>
+
+      {onTickets && (
+        <section className="fm-sec">
+          <h3>{t('maps.tickets')}</h3>
+          <p className="fm-sub">{d.open_tickets > 0 ? t('maps.openTickets', { n: d.open_tickets }) : t('maps.noOpenTickets')}</p>
+          <div className="fm-row-actions">
+            <button type="button" className="add-btn" onClick={() => onTickets(d, true)}>{t('maps.reportProblem')}</button>
+            <button type="button" className="cancel-btn" onClick={() => onTickets(d, false)}>{t('maps.viewTickets')}</button>
+          </div>
+        </section>
+      )}
 
       {d.category !== 'network' && (
         <section className="fm-sec">

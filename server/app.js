@@ -66,6 +66,8 @@ app.use('/api/devices', require('./routes/devices'));
 app.use('/api', require('./routes/decommission'));
 app.use('/api/maps', require('./routes/maps'));
 app.use('/api/components', require('./routes/components'));
+app.use('/api/tickets', require('./routes/tickets'));
+app.use('/api/helpdesk', require('./routes/helpdesk'));
 
 // Health check for the host (also confirms the database is reachable).
 app.get('/api/health', async (req, res) => {

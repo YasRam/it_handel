@@ -45,6 +45,6 @@ async function openTab(page, key) {
   await page.locator(`.app-tabs [data-tab="${key}"]`).click();
 }
 
-const TABS = ['todos', 'devices', 'maps', 'device-types', 'locations', 'users', 'activity', 'decommissioned', 'pending-requests'];
+const TABS = ['todos', 'tickets', 'devices', 'maps', 'device-types', 'locations', 'users', 'activity', 'decommissioned', 'pending-requests'];
 
 module.exports = { USERS, TABS, login, watchErrors, openTab };

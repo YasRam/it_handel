@@ -10,7 +10,7 @@ function UsersManager({ onError }) {
   const [error, setError] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
-  const [form, setForm] = useState({ username: '', password: '', role: 'user', location_id: '' });
+  const [form, setForm] = useState({ username: '', password: '', role: 'user', location_id: '', email: '' });
   const { t } = useI18n();
   const [saving, setSaving] = useState(false);
   const [locationFilter, setLocationFilter] = useState('');
@@ -46,13 +46,13 @@ function UsersManager({ onError }) {
   }, [loadLocations]);
 
   const resetForm = () => {
-    setForm({ username: '', password: '', role: 'user', location_id: '' });
+    setForm({ username: '', password: '', role: 'user', location_id: '', email: '' });
     setEditingUser(null);
     setShowForm(false);
   };
 
   const handleCreate = () => {
-    setForm({ username: '', password: '', role: 'user', location_id: '' });
+    setForm({ username: '', password: '', role: 'user', location_id: '', email: '' });
     setEditingUser(null);
     setShowForm(true);
   };
@@ -63,6 +63,7 @@ function UsersManager({ onError }) {
       password: '',
       role: (user.role && String(user.role).toLowerCase()) || 'user',
       location_id: user.location_id ? String(user.location_id) : '',
+      email: user.email || '',
     });
     setEditingUser(user);
     setShowForm(true);
@@ -75,6 +76,7 @@ function UsersManager({ onError }) {
       username: String(form.username || '').trim(),
       role: role || 'user',
       location_id: form.location_id ? parseInt(form.location_id, 10) : null,
+      email: String(form.email || '').trim(),
     };
     if (form.password && String(form.password).trim()) payload.password = String(form.password).trim();
 
@@ -210,6 +212,16 @@ function UsersManager({ onError }) {
                   <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
               </select>
+            </label>
+            <label>
+              {t('users.email')}
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, email: value })); }}
+                placeholder={t('users.emailHint')}
+                autoComplete="off"
+              />
             </label>
           </div>
           <div className="form-actions">

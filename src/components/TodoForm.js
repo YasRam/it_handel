@@ -1,21 +1,10 @@
 import React from 'react';
 import { useI18n } from '../i18n';
 
-function TodoForm({ value, onChange, onSubmit, locations = [], selectedLocationId, onLocationChange, taskType, onTaskTypeChange, isAdmin, isProvider }) {
+function TodoForm({ value, onChange, onSubmit, locations = [], selectedLocationId, onLocationChange, isAdmin, isProvider }) {
   const { t } = useI18n();
   return (
     <form onSubmit={onSubmit} className="todo-form">
-      {!isAdmin && !isProvider && (
-        <select
-          value={taskType || 'user'}
-          onChange={(e) => onTaskTypeChange?.(e.target.value)}
-          className="todo-type-select"
-          aria-label={t('todo.taskType')}
-        >
-          <option value="user">{t('todo.myTask')}</option>
-          <option value="request">{t('todo.request')}</option>
-        </select>
-      )}
       {(isAdmin || isProvider) && locations.length > 0 && (
         <select
           value={selectedLocationId || ''}

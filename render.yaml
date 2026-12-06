@@ -25,3 +25,5 @@ services:
         sync: false
       - key: ADMIN_PASSWORD      # first login password for "admin" (long and unique)
         sync: false
+      # Optional, add later in the dashboard: helpdesk e-mail notifications (SMTP_HOST, SMTP_PORT,
+      # SMTP_USER, SMTP_PASS, MAIL_FROM) and e-mail to ticket (INBOUND_EMAIL_TOKEN).

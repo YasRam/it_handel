@@ -13,7 +13,7 @@ router.use(requireAuth);
 const DEVICE_STATUSES = ['active', 'inactive', 'maintenance'];
 
 const deviceWithPlace = `
-  SELECT d.id, d.type, d.model, d.serial_number, d.user, d.status, d.location, d.purchase_date, d.notes,
+  SELECT d.id, d.type, d.label, d.model, d.serial_number, d.user, d.status, d.location, d.purchase_date, d.notes,
          d.place_id, d.technical_condition, d.reason_for_decommissioning, d.decommissioning_date, d.created_at,
          p.name AS place_name, p.location_id, l.name AS location_name
   FROM devices d

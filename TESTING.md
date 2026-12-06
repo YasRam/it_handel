@@ -58,6 +58,13 @@ and Arabic, desktop and mobile) is attached to each run as `playwright-report`.
 
 - `server/tests/maps.test.js`: upload, visibility, access grants, bulk moves, moves between maps,
   specs / links / internet source validation, components, clean-up on delete.
+- `server/tests/tickets.test.js`: helpdesk rules — who sees and edits tickets, SLA targets and pause,
+  internal notes and attachments, resolve/close/reopen/rate, change approval, problems and merging,
+  queues and reports, teams, SLA settings, saved replies, knowledge base, recurring maintenance,
+  breach warnings, auto-close, e-mail to ticket and the move of old requests into tickets.
+- `e2e/tickets.spec.js`: a user opens a ticket with a photo, support assigns it, writes an internal note and
+  a reply and resolves it; the user is notified, cannot see the note, rates and confirms; a device on a
+  floor map links to its tickets; knowledge base, reports and settings; Arabic.
 - `e2e/floor-maps.spec.js`: the full workflow in a real browser — add a map, place devices, link a
   printer to the nearest PC, set specs and internet source, install and remove a component, box-select
   and drag several devices, undo, and download Excel, PDF and Word (also checked in Arabic).
