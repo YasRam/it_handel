@@ -52,22 +52,13 @@ router.get('/', async (req, res) => {
   res.json(todos);
 });
 
-router.get('/my-requests', async (req, res) => {
-  if (req.user.role !== 'user') return res.json([]);
-  res.json(await db.all(`${todoSelect} WHERE t.type = 'request' AND t.created_by = ? ORDER BY t.id`, req.user.id));
-});
-
-router.get('/pending-requests-count', async (req, res) => {
-  if (!['admin', 'provider'].includes(req.user.role)) return res.json({ count: 0 });
-  const { c } = await db.get("SELECT COUNT(*) AS c FROM todos WHERE type = 'request' AND status != 'done'");
-  res.json({ count: c });
-});
-
 router.post('/', requireWriter, async (req, res) => {
   const { role, location_id: myLoc, id: myId } = req.user;
   const text = cleanText(req.body?.text, 'Text', 1000);
   if (!text) throw badRequest('Text is required');
-  const type = req.body?.type === 'request' ? 'request' : 'user';
+  // Requests to the support team are tickets now (/api/tickets); tasks here are internal to-dos.
+  if (req.body?.type === 'request') throw badRequest('Requests are tickets now: open a ticket instead');
+  const type = 'user';
   let lid = optionalId(req.body?.location_id, 'location');
 
   if (role === 'provider') {

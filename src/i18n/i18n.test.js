@@ -97,6 +97,16 @@ describe('every key used in the code exists', () => {
       'activity.action': ['create', 'update', 'delete', 'move', 'decommission', 'install', 'uninstall', 'import', 'request_decommission', 'reject_decommission'],
       'activity.entity': ['todo', 'device', 'user', 'place', 'location', 'floor_map', 'floor_map_access', 'component'],
       'excel.col': ['type', 'model', 'serial_number', 'user', 'status', 'location', 'purchase_date', 'notes'],
+      // Helpdesk values the server sends (server/lib/tickets.js) and the notification kinds it stores.
+      'tk.status': ['new', 'open', 'in_progress', 'pending', 'resolved', 'closed'],
+      'tk.priority': ['low', 'medium', 'high', 'urgent'],
+      'tk.type': ['incident', 'service_request', 'problem', 'change'],
+      'tk.cat': ['hardware', 'software', 'network', 'printer', 'account', 'email', 'access', 'maintenance', 'other'],
+      'tk.source': ['portal', 'staff', 'email', 'recurring'],
+      'tk.approval': ['pending', 'approved', 'rejected'],
+      'tk.queue': ['open', 'mine', 'team', 'unassigned', 'overdue', 'pending_approval', 'watching', 'done', 'all', 'requested'],
+      'tk.field': ['title', 'description', 'resolution', 'status', 'priority', 'category', 'type', 'assignee_id', 'team_id', 'location_id', 'device_id', 'requester_id', 'parent_id', 'approval_status'],
+      notif: ['new_ticket', 'assigned', 'comment', 'note', 'status', 'approval', 'approval_result', 'overdue', 'merged'],
     };
     const missing = Object.entries(families).flatMap(([p, values]) => values.map((v) => `${p}.${v}`)).filter((k) => !(k in en));
     expect(missing).toEqual([]);

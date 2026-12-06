@@ -184,6 +184,172 @@ const migrations = [
       CREATE INDEX idx_sessions_expires ON sessions(expires_at);
     `,
   },
+  {
+    // Helpdesk / ticketing: tickets linked to devices and locations, teams, SLA, conversation with
+    // internal notes, attachments, history, watchers, notifications, canned replies, knowledge base
+    // and recurring maintenance. The old "request" tasks become tickets.
+    name: 'tickets',
+    sql: `
+      ALTER TABLE users ADD COLUMN email TEXT;
+      CREATE UNIQUE INDEX idx_users_email ON users (LOWER(email)) WHERE email IS NOT NULL;
+
+      CREATE TABLE teams (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE team_members (
+        team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (team_id, user_id)
+      );
+      CREATE TABLE sla_policies (
+        priority TEXT PRIMARY KEY CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+        response_minutes INTEGER NOT NULL CHECK (response_minutes > 0),
+        resolve_minutes INTEGER NOT NULL CHECK (resolve_minutes > 0)
+      );
+      INSERT INTO sla_policies (priority, response_minutes, resolve_minutes) VALUES
+        ('urgent', 30, 240), ('high', 60, 480), ('medium', 240, 1440), ('low', 480, 4320);
+
+      CREATE TABLE recurring_tickets (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT,
+        category TEXT NOT NULL DEFAULT 'maintenance',
+        priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+        location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+        team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
+        assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        interval_days INTEGER NOT NULL CHECK (interval_days BETWEEN 1 AND 3660),
+        next_run_at TIMESTAMPTZ NOT NULL,
+        active BOOLEAN NOT NULL DEFAULT true,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+
+      CREATE TABLE tickets (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT,
+        type TEXT NOT NULL DEFAULT 'incident' CHECK (type IN ('incident', 'service_request', 'problem', 'change')),
+        category TEXT NOT NULL DEFAULT 'other',
+        priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+        status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'open', 'in_progress', 'pending', 'resolved', 'closed')),
+        source TEXT NOT NULL DEFAULT 'portal' CHECK (source IN ('portal', 'staff', 'email', 'recurring')),
+        location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+        requester_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
+        device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+        parent_id INTEGER REFERENCES tickets(id) ON DELETE SET NULL,
+        merged_into_id INTEGER REFERENCES tickets(id) ON DELETE SET NULL,
+        recurring_id INTEGER REFERENCES recurring_tickets(id) ON DELETE SET NULL,
+        approval_status TEXT CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+        approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        resolution TEXT,
+        rating INTEGER CHECK (rating BETWEEN 1 AND 5),
+        rating_comment TEXT,
+        due_response_at TIMESTAMPTZ,
+        due_resolve_at TIMESTAMPTZ,
+        first_response_at TIMESTAMPTZ,
+        resolved_at TIMESTAMPTZ,
+        closed_at TIMESTAMPTZ,
+        paused_at TIMESTAMPTZ,
+        paused_seconds INTEGER NOT NULL DEFAULT 0,
+        breach_notified BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE ticket_comments (
+        id SERIAL PRIMARY KEY,
+        ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+        author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        body TEXT NOT NULL,
+        internal BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE ticket_attachments (
+        id SERIAL PRIMARY KEY,
+        ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+        comment_id INTEGER REFERENCES ticket_comments(id) ON DELETE CASCADE,
+        file_name TEXT NOT NULL,
+        original_name TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        internal BOOLEAN NOT NULL DEFAULT false,
+        uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE ticket_events (
+        id SERIAL PRIMARY KEY,
+        ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+        actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        field TEXT NOT NULL,
+        old_value TEXT,
+        new_value TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE ticket_watchers (
+        ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (ticket_id, user_id)
+      );
+      CREATE TABLE notifications (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        ticket_id INTEGER REFERENCES tickets(id) ON DELETE CASCADE,
+        actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        kind TEXT NOT NULL,
+        data TEXT,
+        read_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE canned_responses (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE kb_articles (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'other',
+        published BOOLEAN NOT NULL DEFAULT true,
+        views INTEGER NOT NULL DEFAULT 0,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+
+      CREATE INDEX idx_tickets_status ON tickets(status);
+      CREATE INDEX idx_tickets_location ON tickets(location_id);
+      CREATE INDEX idx_tickets_requester ON tickets(requester_id);
+      CREATE INDEX idx_tickets_assignee ON tickets(assignee_id);
+      CREATE INDEX idx_tickets_device ON tickets(device_id);
+      CREATE INDEX idx_tickets_parent ON tickets(parent_id);
+      CREATE INDEX idx_ticket_comments_ticket ON ticket_comments(ticket_id);
+      CREATE INDEX idx_ticket_attachments_ticket ON ticket_attachments(ticket_id);
+      CREATE INDEX idx_ticket_events_ticket ON ticket_events(ticket_id);
+      CREATE INDEX idx_ticket_watchers_user ON ticket_watchers(user_id);
+      CREATE INDEX idx_notifications_user ON notifications(user_id, read_at);
+      CREATE INDEX idx_recurring_next ON recurring_tickets(next_run_at) WHERE active;
+
+      -- Old helpdesk requests (tasks of type "request") become tickets.
+      INSERT INTO tickets (title, description, type, status, source, location_id, requester_id,
+                           created_at, updated_at, first_response_at, resolved_at)
+      SELECT LEFT(text, 200), text, 'service_request',
+             CASE status WHEN 'task' THEN 'new' WHEN 'in_progress' THEN 'in_progress' ELSE 'resolved' END,
+             'portal', location_id, created_by, created_at, COALESCE(completed_at, started_at, created_at),
+             started_at, completed_at
+      FROM todos WHERE type = 'request' ORDER BY id;
+      DELETE FROM todos WHERE type = 'request';
+    `,
+  },
 ];
 
 // Categories decide what a device can have: main devices get specs and components,
@@ -202,11 +368,11 @@ const DEVICE_TYPES = [
 ];
 const iconName = (name) => name.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-async function runMigrations(db) {
+async function runMigrations(db, upTo = migrations.length) {
   await db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
   const done = new Set((await db.all('SELECT version FROM schema_migrations')).map((r) => r.version));
-  for (let i = 0; i < migrations.length; i += 1) {
+  for (let i = 0; i < Math.min(upTo, migrations.length); i += 1) {
     const version = i + 1;
     if (done.has(version)) continue;
     // eslint-disable-next-line no-await-in-loop
@@ -297,6 +463,7 @@ const db = {
   close: async () => (await ready).close(),
   get kind() { return instance?.driver.kind; },
   hashPassword,
+  runMigrations, // for tests
 };
 
 module.exports = db;

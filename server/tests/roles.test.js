@@ -341,15 +341,14 @@ describe('User Role', () => {
     assert.strictEqual(res.status, 201);
   });
 
-  it('can send request tasks to provider', async () => {
+  it('sends requests to support as tickets, not tasks', async () => {
     const agent = await loginAs('user');
     const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
-    const res = await agent
-      .post('/api/todos')
-      .send({ text: 'Request to provider', location_id: loc.id, type: 'request' })
-      .set('Content-Type', 'application/json');
+    const old = await agent.post('/api/todos').send({ text: 'Request to provider', location_id: loc.id, type: 'request' });
+    assert.strictEqual(old.status, 400);
+    const res = await agent.post('/api/tickets').send({ title: 'Request to provider' });
     assert.strictEqual(res.status, 201);
-    assert.strictEqual(res.body.type, 'request');
+    assert.strictEqual(res.body.location_id, loc.id);
   });
 
   it('can add devices', async () => {
