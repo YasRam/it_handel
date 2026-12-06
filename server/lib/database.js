@@ -126,6 +126,8 @@ function pgDriver(connectionString) {
 async function pgliteDriver(dataDir) {
   const { PGlite, types } = await import('@electric-sql/pglite');
   const parsers = { [types.INT8]: (v) => parseInt(v, 10), [types.NUMERIC]: (v) => parseFloat(v) };
+  // PGlite creates only the last folder of the path, so make the parents first (fresh install).
+  if (dataDir) require('fs').mkdirSync(dataDir, { recursive: true });
   const db = dataDir ? new PGlite(dataDir, { parsers }) : new PGlite({ parsers });
   await db.waitReady;
   const wrap = (q) => ({
