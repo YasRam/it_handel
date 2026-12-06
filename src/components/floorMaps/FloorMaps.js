@@ -18,7 +18,7 @@ import './FloorMaps.css';
 
 const MAP_KEY = 'fm.map';
 
-function FloorMaps({ onError }) {
+function FloorMaps({ onError, onTickets }) {
   const { t, lang, dir } = useI18n();
   const { user, isAdmin, isViewer } = useAuth();
   const [maps, setMaps] = useState(null);
@@ -460,6 +460,7 @@ function FloorMaps({ onError }) {
                   setSelected(new Set([id]));
                 }}
                 onClear={() => setSelected(new Set())}
+                onTickets={onTickets}
                 onEdit={(d) => setModal({ kind: 'device', device: d })}
                 onPlace={(ids) => startPlacing(ids)}
                 onMoveToMap={(ids) => setModal({ kind: 'moveToMap', ids })}

@@ -47,6 +47,19 @@ module.exports = {
   supabaseUrl: process.env.SUPABASE_URL || null,
   supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || null,
   storageBucket: process.env.SUPABASE_BUCKET || 'floor-maps',
+  // Optional e-mail for ticket notifications (SMTP).
+  smtp: {
+    host: process.env.SMTP_HOST || null,
+    port: parseInt(process.env.SMTP_PORT, 10) || 587,
+    user: process.env.SMTP_USER || null,
+    pass: process.env.SMTP_PASS || null,
+    from: process.env.MAIL_FROM || null,
+  },
+  // Shared secret for the inbound e-mail webhook (e-mail to ticket). Off when unset.
+  inboundEmailToken: process.env.INBOUND_EMAIL_TOKEN || null,
+  // Public address of the site, used in e-mail links. Render provides RENDER_EXTERNAL_URL.
+  publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '') || null,
+  maxAttachmentBytes: 10 * 1024 * 1024,
   // Serve the built React app from the API server (one service in production).
   serveFrontend: process.env.SERVE_FRONTEND ? process.env.SERVE_FRONTEND === 'true' : isProduction,
   sessionSecret: readSessionSecret(),

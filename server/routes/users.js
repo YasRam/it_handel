@@ -8,7 +8,7 @@ const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
 
 const userSelect = `
-  SELECT u.id, u.username, u.role, u.location_id, u.created_at, l.name AS location_name
+  SELECT u.id, u.username, u.email, u.role, u.location_id, u.created_at, l.name AS location_name
   FROM users u LEFT JOIN locations l ON u.location_id = l.id
 `;
 const getUser = async (id) => await db.get(`${userSelect} WHERE u.id = ?`, id);
@@ -28,6 +28,16 @@ function parseUsername(username) {
   return u;
 }
 
+/** Optional e-mail for ticket notifications and e-mail replies. Empty clears it. */
+async function parseEmail(email, exceptId = 0) {
+  if (email === undefined) return undefined;
+  const e = String(email || '').trim().toLowerCase();
+  if (!e) return null;
+  if (e.length > 200 || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e)) throw badRequest('Invalid e-mail address');
+  if (await db.get('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?', e, exceptId)) throw badRequest('E-mail already in use');
+  return e;
+}
+
 async function assertLocationExists(lid) {
   if (lid && !await db.get('SELECT id FROM locations WHERE id = ?', lid)) {
     throw badRequest('Invalid location');
@@ -43,8 +53,9 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', wrap(async (req, res) => {
-  const { username, password, role, location_id } = req.body || {};
+  const { username, password, role, location_id, email } = req.body || {};
   const name = parseUsername(username);
+  const mail = await parseEmail(email);
   if (!password || !String(password).trim()) throw badRequest('Password is required');
   const pwError = validatePasswordStrength(password);
   if (pwError) throw badRequest(pwError);
@@ -55,7 +66,7 @@ router.post('/', wrap(async (req, res) => {
     throw badRequest('Username already exists');
   }
   const hash = await hashPasswordAsync(password);
-  const id = await db.insert('INSERT INTO users (username, password_hash, role, location_id) VALUES (?, ?, ?, ?)', name, hash, r, lid);
+  const id = await db.insert('INSERT INTO users (username, password_hash, role, location_id, email) VALUES (?, ?, ?, ?, ?)', name, hash, r, lid, mail ?? null);
   res.status(201).json(await getUser(id));
 }));
 
@@ -69,9 +80,14 @@ router.patch('/:id', wrap(async (req, res) => {
   const id = toId(req.params.id);
   const existing = id && await db.get('SELECT * FROM users WHERE id = ?', id);
   if (!existing) throw notFound('User not found');
-  const { username, password, location_id, role } = req.body || {};
+  const { username, password, location_id, role, email } = req.body || {};
   const updates = [];
   const values = [];
+  const mail = await parseEmail(email, id);
+  if (mail !== undefined) {
+    updates.push('email = ?');
+    values.push(mail);
+  }
 
   if (username !== undefined && String(username).trim()) {
     const name = parseUsername(username);

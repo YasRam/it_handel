@@ -195,12 +195,13 @@ function MapStage({
               role="button"
               tabIndex={0}
               aria-pressed={selected.has(d.id)}
-              aria-label={names[d.id]}
+              aria-label={d.open_tickets > 0 ? `${names[d.id]} · ${t('maps.openTickets', { n: d.open_tickets })}` : names[d.id]}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(new Set([d.id])); }
               }}
             >
               <DeviceIcon device={d} />
+              {d.open_tickets > 0 && <span className="fm-pin-tk" aria-hidden="true">{d.open_tickets}</span>}
               <span className="fm-pin-name">{names[d.id]}</span>
             </div>
           );

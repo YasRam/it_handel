@@ -78,7 +78,8 @@ async function loadMap(req, needed) {
 
 const deviceSelect = `
   SELECT d.id, d.type, d.label, d.model, d.serial_number, d.user, d.status, d.notes, d.place_id,
-         d.map_x, d.map_y, d.net_type, d.net_via_id, COALESCE(t.category, 'other') AS category, t.icon
+         d.map_x, d.map_y, d.net_type, d.net_via_id, COALESCE(t.category, 'other') AS category, t.icon,
+         (SELECT COUNT(*) FROM tickets tk WHERE tk.device_id = d.id AND tk.status IN ('new', 'open', 'in_progress', 'pending')) AS open_tickets
   FROM devices d LEFT JOIN device_types t ON t.name = d.type
 `;
 const getDevice = async (id) => await db.get(`${deviceSelect} WHERE d.id = ?`, id);
