@@ -29,6 +29,20 @@ describe('SQL placeholders', () => {
   });
 });
 
+describe('Local database folder', () => {
+  it('starts in a folder whose parents do not exist yet (fresh install)', async () => {
+    const os = require('os');
+    const path = require('path');
+    const { connect } = require('../lib/database');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pglite-fresh-'));
+    const dir = path.join(base, 'server', 'data', 'pglite');
+    const local = await connect({ databaseUrl: null, pgliteDir: dir });
+    assert.strictEqual((await local.get('SELECT 1 AS ok')).ok, 1);
+    await local.close();
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+});
+
 describe('Transactions', () => {
   it('rolls everything back when one step fails', async () => {
     await assert.rejects(db.tx(async () => {
