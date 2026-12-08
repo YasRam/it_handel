@@ -67,7 +67,8 @@ function TicketDetail({ id, meta, locations, currentUser, onClose, onOpen, onCha
   const send = async (e) => {
     e.preventDefault();
     if (!reply.trim() && !files.length) return;
-    if (filesTooBig(files)) { onError(new Error(t('tk.fileTooBig', { mb: MAX_FILE_MB }))); return; }
+    const maxMb = meta?.maxUploadMb || MAX_FILE_MB;
+    if (filesTooBig(files, maxMb)) { onError(new Error(t('tk.fileTooBig', { mb: maxMb }))); return; }
     setSending(true);
     const ok = await run(() => addComment(id, { body: reply, internal, files }));
     setSending(false);

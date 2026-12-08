@@ -40,7 +40,8 @@ function NewTicketForm({ initial, meta, locations, onClose, onCreated, onError }
   const submit = async (e) => {
     e.preventDefault();
     if (!f.title.trim()) return;
-    if (filesTooBig(files)) { onError(new Error(t('tk.fileTooBig', { mb: MAX_FILE_MB }))); return; }
+    const maxMb = meta?.maxUploadMb || MAX_FILE_MB;
+    if (filesTooBig(files, maxMb)) { onError(new Error(t('tk.fileTooBig', { mb: maxMb }))); return; }
     setSaving(true);
     try {
       const body = { title: f.title, description: f.description, type: f.type, category: f.category, priority: f.priority, device_id: f.device_id || null };

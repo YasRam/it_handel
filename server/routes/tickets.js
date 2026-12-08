@@ -224,6 +224,7 @@ router.get('/meta', async (req, res) => {
     teams: staff ? await db.all('SELECT id, name, location_id FROM teams ORDER BY name') : [],
     sla: await db.all("SELECT * FROM sla_policies ORDER BY CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END"),
     emailEnabled: !!(config.smtp.host && config.smtp.from),
+    maxUploadMb: Math.floor(config.maxAttachmentBytes / (1024 * 1024)),
   });
 });
 
@@ -277,6 +278,8 @@ router.get('/', async (req, res) => {
 });
 
 router.get('/counts', async (req, res) => {
+  // Polled every 30 s by open pages: a good moment to run due background jobs on serverless hosts.
+  if (config.serverless) await require('../lib/ticketJobs').runTicketJobsIfDue();
   const vis = T.visibilityFilter(req.user);
   const count = async (name) => {
     const [qs, qp] = QUEUES[name](req.user);
@@ -483,7 +486,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: con
 const acceptFiles = (req, res, next) => upload.array('files', 5)(req, res, (err) => {
   if (!err) return next();
   if (err instanceof multer.MulterError) {
-    return next(badRequest(err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 10 MB)' : 'Invalid upload'));
+    return next(badRequest(err.code === 'LIMIT_FILE_SIZE' ? 'File is too large' : 'Invalid upload'));
   }
   return next(err);
 });
