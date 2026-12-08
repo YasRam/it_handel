@@ -13,6 +13,8 @@ async function call(path, { method = 'GET', body, form } = {}) {
   if (res.status === 204) return null;
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
+  // 413 comes from the host itself (e.g. Vercel's 4.5 MB body limit), before the API can answer.
+  if (res.status === 413) throw new Error('File is too large');
   if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
   return data;
 }

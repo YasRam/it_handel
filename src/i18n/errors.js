@@ -82,7 +82,7 @@ const ar = {
   'Resolution is required to resolve a ticket': 'اكتب الحل قبل إغلاق التذكرة كمحلولة',
   'A change must be approved first': 'يجب الموافقة على التغيير أولًا',
   'Comment is required': 'اكتب ردًا أولًا',
-  'File is too large (max 10 MB)': 'الملف كبير جدًا (الحد 10 MB)',
+  'File is too large': 'الملف كبير جدًا',
   'This ticket was merged into another one': 'تم دمج هذه التذكرة في تذكرة أخرى',
   'Only resolved or closed tickets can be reopened': 'يمكن إعادة فتح التذاكر المحلولة أو المغلقة فقط',
   'This ticket is too old to reopen; open a new one': 'هذه التذكرة قديمة؛ افتح تذكرة جديدة',

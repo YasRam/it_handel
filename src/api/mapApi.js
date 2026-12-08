@@ -9,6 +9,7 @@ async function call(url, { method = 'GET', body, form, fallback = 'Request faile
     options.body = JSON.stringify(body);
   }
   const res = await fetchWithAuth(`${API_URL}${url}`, options);
+  if (res.status === 413) throw new Error('File is too large'); // host body limit (e.g. Vercel 4.5 MB)
   if (!res.ok) {
     const err = await parseJsonResponse(res).catch(() => null);
     throw new Error(err?.error || fallback);

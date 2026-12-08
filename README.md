@@ -147,6 +147,21 @@ The app uses **Postgres**:
 Each migration runs once, in a transaction; a failing migration stops the server instead of being ignored.
 To change the schema, append a new entry to the `migrations` array (never edit one that was already applied).
 
+## Deploy for free on Vercel (no credit card)
+
+`vercel.json` and `api/index.js` run the whole API as one Vercel Function and serve the React build.
+Data and drawings stay in Supabase (see below for getting the values).
+
+1. vercel.com → sign in with GitHub → **Add New → Project** → import `it_handel`. Keep the detected settings
+   (they come from `vercel.json`).
+2. Environment variables: `DATABASE_URL` (Supabase **Session pooler** URI with your password),
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_PASSWORD`, a long random `SESSION_SECRET`, and a long
+   random `CRON_SECRET` (Vercel sends it to the daily jobs call). Do not set `NODE_ENV`; Vercel sets it.
+3. Deploy, open `https://<project>.vercel.app`, log in as `admin`.
+
+Limits on Vercel's free (Hobby, non-commercial) plan: uploads are capped at 4 MB (map drawings, ticket files);
+helpdesk jobs (SLA warnings, recurring maintenance, auto-close) run while people use the app, and once a day by cron.
+
 ## Deploy for free (Supabase + Render)
 
 One Render web service runs the API and serves the React app; Supabase holds the data and the drawings.

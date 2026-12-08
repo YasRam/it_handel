@@ -68,6 +68,18 @@ async function runTicketJobs() {
   return out;
 }
 
+/**
+ * Serverless hosts (Vercel) have no process that keeps running, so the jobs run from regular traffic:
+ * at most once every few minutes per instance, before answering the request that triggered them.
+ * A daily cron call (/api/cron/ticket-jobs) covers quiet days.
+ */
+let lastRun = 0;
+async function runTicketJobsIfDue(minGapMs = 5 * 60 * 1000) {
+  if (Date.now() - lastRun < minGapMs) return null;
+  lastRun = Date.now();
+  return runTicketJobs();
+}
+
 function startTicketJobs(intervalMs = 5 * 60 * 1000) {
   runTicketJobs();
   const timer = setInterval(runTicketJobs, intervalMs);
@@ -75,4 +87,4 @@ function startTicketJobs(intervalMs = 5 * 60 * 1000) {
   return timer;
 }
 
-module.exports = { runTicketJobs, runRecurring, notifyBreaches, autoClose, startTicketJobs };
+module.exports = { runTicketJobs, runTicketJobsIfDue, runRecurring, notifyBreaches, autoClose, startTicketJobs };
