@@ -369,6 +369,17 @@ const DEVICE_TYPES = [
 const iconName = (name) => name.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 async function runMigrations(db, upTo = migrations.length) {
+  // Several server instances can start at once (serverless): a Postgres advisory lock lets one migrate at a time.
+  if (db.driver?.kind === 'postgres') {
+    return db.tx(async () => {
+      await db.exec('SELECT pg_advisory_xact_lock(727274)');
+      return migrateUnlocked(db, upTo);
+    });
+  }
+  return migrateUnlocked(db, upTo);
+}
+
+async function migrateUnlocked(db, upTo) {
   await db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
   const done = new Set((await db.all('SELECT version FROM schema_migrations')).map((r) => r.version));

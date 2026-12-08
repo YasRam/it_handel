@@ -69,6 +69,17 @@ app.use('/api/components', require('./routes/components'));
 app.use('/api/tickets', require('./routes/tickets'));
 app.use('/api/helpdesk', require('./routes/helpdesk'));
 
+// Daily cron on serverless hosts (Vercel Cron sends "Authorization: Bearer <CRON_SECRET>").
+app.get('/api/cron/ticket-jobs', async (req, res) => {
+  const expected = config.cronSecret ? `Bearer ${config.cronSecret}` : null;
+  const given = String(req.get('authorization') || '');
+  const crypto = require('crypto');
+  if (!expected || given.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  res.json(await require('./lib/ticketJobs').runTicketJobs());
+});
+
 // Health check for the host (also confirms the database is reachable).
 app.get('/api/health', async (req, res) => {
   await db.get('SELECT 1 AS ok');

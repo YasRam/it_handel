@@ -74,4 +74,5 @@ export function deviceName(d, typeLabelFn) {
 
 /** Reads the uploaded files' total and rejects files over the limit before sending. */
 export const MAX_FILE_MB = 10;
-export const filesTooBig = (files) => [...files].some((f) => f.size > MAX_FILE_MB * 1024 * 1024);
+/** True when a file is over the server's limit (meta.maxUploadMb: lower on some hosts). */
+export const filesTooBig = (files, mb = MAX_FILE_MB) => [...files].some((f) => f.size > mb * 1024 * 1024);

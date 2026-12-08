@@ -96,7 +96,7 @@ function pgDriver(connectionString) {
   const ssl = /sslmode=disable/.test(connectionString) || /localhost|127\.0\.0\.1/.test(connectionString)
     ? false
     : { rejectUnauthorized: false }; // Supabase pooler uses TLS
-  const pool = new Pool({ connectionString, ssl, max: Number(process.env.DB_POOL_SIZE || 5) });
+  const pool = new Pool({ connectionString, ssl, max: Number(process.env.DB_POOL_SIZE || (process.env.VERCEL ? 2 : 5)) });
   pool.on('error', (err) => console.error('Postgres pool error:', err.message));
   const wrap = (client) => ({
     query: (sql, params) => client.query(sql, params),

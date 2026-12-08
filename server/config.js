@@ -15,6 +15,12 @@ function readSessionSecret() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+/** Upload size limit in bytes: the default, lowered by UPLOAD_LIMIT_MB or by the Vercel body limit. */
+function uploadLimit(defaultMb) {
+  const cap = Number(process.env.UPLOAD_LIMIT_MB) || (process.env.VERCEL ? 4 : defaultMb);
+  return Math.min(defaultMb, cap) * 1024 * 1024;
+}
+
 function readDatabaseUrl() {
   // Tests use in-memory PGlite, or a throw-away Postgres given by TEST_DATABASE_URL (wiped on start).
   if (isTest) return process.env.TEST_DATABASE_URL || null;
@@ -31,6 +37,8 @@ function readOrigins() {
   const list = raw ? raw.split(',').map((o) => o.trim()).filter(Boolean) : (isProduction ? [] : ['http://localhost:3000']);
   // Render sets the site's own public URL; allow it so the app works without extra settings.
   if (process.env.RENDER_EXTERNAL_URL) list.push(process.env.RENDER_EXTERNAL_URL.replace(/\/$/, ''));
+  // Vercel sets the production domain (without https://).
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) list.push(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
   return list;
 }
 
@@ -58,8 +66,10 @@ module.exports = {
   // Shared secret for the inbound e-mail webhook (e-mail to ticket). Off when unset.
   inboundEmailToken: process.env.INBOUND_EMAIL_TOKEN || null,
   // Public address of the site, used in e-mail links. Render provides RENDER_EXTERNAL_URL.
-  publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '') || null,
-  maxAttachmentBytes: 10 * 1024 * 1024,
+  publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL
+    || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '') || null,
+  // On Vercel a request body can be at most 4.5 MB, so uploads are capped lower there (UPLOAD_LIMIT_MB overrides).
+  maxAttachmentBytes: uploadLimit(10),
   // Serve the built React app from the API server (one service in production).
   serveFrontend: process.env.SERVE_FRONTEND ? process.env.SERVE_FRONTEND === 'true' : isProduction,
   sessionSecret: readSessionSecret(),
@@ -82,5 +92,8 @@ module.exports = {
   uploadsDir: isTest
     ? path.join(os.tmpdir(), `it-handel-test-uploads-${process.pid}`)
     : (process.env.UPLOADS_DIR || path.join(__dirname, 'uploads')),
-  maxMapImageBytes: 15 * 1024 * 1024,
+  maxMapImageBytes: uploadLimit(15),
+  // Serverless (Vercel): no long-running process, so background jobs run from requests and a daily cron.
+  serverless: !!process.env.VERCEL,
+  cronSecret: process.env.CRON_SECRET || null,
 };
