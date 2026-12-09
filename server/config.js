@@ -6,8 +6,14 @@ const env = process.env.NODE_ENV || 'development';
 const isProduction = env === 'production';
 const isTest = env === 'test';
 
+// Supabase's Vercel integration fills these in by itself (no secret is typed by hand).
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || null;
+
 function readSessionSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  // Without SESSION_SECRET, derive one from a secret the host already holds (Supabase integration).
+  const base = process.env.SUPABASE_JWT_SECRET || supabaseServiceKey;
+  if (base) return crypto.createHmac('sha256', base).update('it_handel-session-secret-v1').digest('hex');
   if (isProduction) {
     throw new Error('SESSION_SECRET must be set in production (use a long random string).');
   }
@@ -24,7 +30,8 @@ function uploadLimit(defaultMb) {
 function readDatabaseUrl() {
   // Tests use in-memory PGlite, or a throw-away Postgres given by TEST_DATABASE_URL (wiped on start).
   if (isTest) return process.env.TEST_DATABASE_URL || null;
-  const url = process.env.DATABASE_URL || null;
+  // DATABASE_URL, or POSTGRES_URL from Supabase's Vercel integration.
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || null;
   if (isProduction && !url && process.env.ALLOW_LOCAL_DB !== 'true') {
     // Free hosts wipe the disk on every deploy: without a real database all data would be lost.
     throw new Error('DATABASE_URL must be set in production (Supabase connection string).');
@@ -52,8 +59,8 @@ module.exports = {
   databaseUrl: readDatabaseUrl(),
   pgliteDir: isTest ? null : (process.env.PGLITE_DIR || path.join(__dirname, 'data', 'pglite')),
   // Floor map drawings go to Supabase Storage when these are set, else to uploadsDir on disk.
-  supabaseUrl: process.env.SUPABASE_URL || null,
-  supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || null,
+  supabaseUrl: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || null,
+  supabaseServiceKey,
   storageBucket: process.env.SUPABASE_BUCKET || 'floor-maps',
   // Optional e-mail for ticket notifications (SMTP).
   smtp: {
@@ -95,5 +102,7 @@ module.exports = {
   maxMapImageBytes: uploadLimit(15),
   // Serverless (Vercel): no long-running process, so background jobs run from requests and a daily cron.
   serverless: !!process.env.VERCEL,
+  // Vercel Cron sends "Authorization: Bearer <CRON_SECRET>". Without it the daily cron is refused and the
+  // helpdesk jobs still run from normal traffic.
   cronSecret: process.env.CRON_SECRET || null,
 };
