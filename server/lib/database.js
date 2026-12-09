@@ -89,11 +89,17 @@ class Database {
 
 // ---------- drivers ----------
 
-function pgDriver(connectionString) {
+function pgDriver(rawConnectionString) {
   const { Pool, types } = require('pg');
+  // TLS is set below; drop sslmode/supa/pgbouncer from the URL (recent pg treats sslmode=require as full
+  // certificate checking, and the other two are hints for other clients).
+  const url = new URL(rawConnectionString);
+  const sslDisabled = url.searchParams.get('sslmode') === 'disable';
+  ['sslmode', 'supa', 'pgbouncer'].forEach((p) => url.searchParams.delete(p));
+  const connectionString = url.toString();
   types.setTypeParser(20, (v) => parseInt(v, 10)); // COUNT(*) and bigint ids as numbers
   types.setTypeParser(1700, (v) => parseFloat(v)); // numeric
-  const ssl = /sslmode=disable/.test(connectionString) || /localhost|127\.0\.0\.1/.test(connectionString)
+  const ssl = sslDisabled || /localhost|127\.0\.0\.1/.test(url.hostname)
     ? false
     : { rejectUnauthorized: false }; // Supabase pooler uses TLS
   const pool = new Pool({ connectionString, ssl, max: Number(process.env.DB_POOL_SIZE || (process.env.VERCEL ? 2 : 5)) });
