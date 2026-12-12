@@ -445,7 +445,8 @@ async function warnAboutDemoPasswords(db) {
 }
 
 let instance = null;
-const ready = (async () => {
+const start = async () => {
+  if (instance) await instance.close().catch(() => {});
   instance = await connect({ databaseUrl: config.databaseUrl, pgliteDir: config.pgliteDir });
   if (config.isTest && config.databaseUrl) {
     // Test runs against a real Postgres start from an empty schema (only ever with TEST_DATABASE_URL).
@@ -455,13 +456,20 @@ const ready = (async () => {
   await seed(instance);
   await warnAboutDemoPasswords(instance);
   return instance;
-})();
+};
+const ready = start();
 ready.catch((err) => {
   console.error('Database start-up failed:', err);
   process.exitCode = 1;
 });
 
-const call = (method) => async (...args) => (await ready)[method](...args);
+// A failed start (e.g. database briefly down) is retried on the next call instead of failing forever.
+let current = ready;
+const getDb = () => {
+  current = current.catch(() => start());
+  return current;
+};
+const call = (method) => async (...args) => (await getDb())[method](...args);
 
 const db = {
   ready,
@@ -471,7 +479,7 @@ const db = {
   insert: call('insert'),
   exec: call('exec'),
   tx: call('tx'),
-  close: async () => (await ready).close(),
+  close: async () => (await getDb()).close(),
   get kind() { return instance?.driver.kind; },
   hashPassword,
   runMigrations, // for tests
