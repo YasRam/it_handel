@@ -82,8 +82,13 @@ app.get('/api/cron/ticket-jobs', async (req, res) => {
 
 // Health check for the host (also confirms the database is reachable).
 app.get('/api/health', async (req, res) => {
-  await db.get('SELECT 1 AS ok');
-  res.json({ ok: true });
+  try {
+    await db.get('SELECT 1 AS ok');
+    res.json({ ok: true });
+  } catch (err) {
+    // Error code and message only (no connection string) so hosting problems can be diagnosed from the URL.
+    res.status(503).json({ ok: false, code: err.code || null, error: String(err.message || '').replace(/postgres(ql)?:\/\/\S+/g, '[url]') });
+  }
 });
 
 app.use('/api', notFoundHandler);
