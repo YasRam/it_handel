@@ -21,7 +21,7 @@ async function login(page, role = 'admin', lang = 'en') {
   await page.locator('input[autocomplete="username"]').fill(username);
   await page.locator('input[type="password"]').fill(password);
   await page.locator('form.login-form button[type="submit"]').click();
-  await expect(page.locator('.app-tabs')).toBeVisible();
+  await expect(page.locator('.app-main')).toBeVisible();
 }
 
 /** Collects console errors and page crashes; call .check() at the end of a test. */
@@ -40,11 +40,18 @@ function watchErrors(page) {
   return { errors, check: () => expect(errors, errors.join('\n')).toEqual([]) };
 }
 
-/** Opens a top-level tab by its data-tab key (independent of language). */
+/** On small screens the side menu is closed behind a menu button: open it. */
+async function openMenu(page) {
+  const toggle = page.locator('.menu-toggle');
+  if (await toggle.isVisible() && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+}
+
+/** Opens a top-level section from the side menu by its data-tab key (independent of language). */
 async function openTab(page, key) {
+  await openMenu(page);
   await page.locator(`.app-tabs [data-tab="${key}"]`).click();
 }
 
 const TABS = ['todos', 'tickets', 'devices', 'maps', 'device-types', 'locations', 'users', 'activity', 'decommissioned', 'pending-requests'];
 
-module.exports = { USERS, TABS, login, watchErrors, openTab };
+module.exports = { USERS, TABS, login, watchErrors, openTab, openMenu };

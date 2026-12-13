@@ -390,6 +390,7 @@ const en = {
   'todo.requestStatus': 'Request task "{name}" — {status}',
   'login.failed': 'Login failed',
   'nav.label': 'Sections',
+  'nav.menu': 'Menu',
   'lang.switch': 'Language',
   'excel.col.type': 'Type',
   'excel.col.model': 'Model',

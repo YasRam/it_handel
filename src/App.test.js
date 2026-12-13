@@ -125,7 +125,7 @@ describe('Initial load and API integration', () => {
     expect(screen.getByText('Existing task')).toBeInTheDocument();
     expect(screen.getByText('In progress task')).toBeInTheDocument();
     expect(screen.getByText('Completed task')).toBeInTheDocument();
-    expect(screen.getByText('To-Do List')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To-Do List' })).toBeInTheDocument();
   });
 
   it('shows empty message when API returns no todos', async () => {
@@ -271,11 +271,11 @@ describe('Tab switching', () => {
     renderApp();
     await waitFor(() => expect(screen.getByPlaceholderText(/what needs to be done/i)).toBeInTheDocument());
 
-    expect(screen.getByText('To-Do List')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To-Do List' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/what needs to be done/i)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /devices/i }));
-    await waitFor(() => expect(screen.getByText('Devices')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Devices', level: 1 })).toBeInTheDocument());
     expect(screen.getByText('Device Types')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /to-do list/i }));
@@ -429,10 +429,12 @@ describe('Devices tab integration', () => {
     renderApp();
     await waitFor(() => expect(screen.getByPlaceholderText(/what needs to be done/i)).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: /devices/i }));
-    const decommissionBtns = await screen.findAllByRole('button', { name: /decommission/i }, { timeout: 3000 });
+    // Look inside the page content: the side menu also has a "Decommissioned" entry.
+    const content = document.querySelector('.todo-container');
+    const decommissionBtns = await within(content).findAllByRole('button', { name: /decommission/i }, { timeout: 3000 });
     await userEvent.click(decommissionBtns[0]);
 
-    await waitFor(() => expect(screen.getByText(/decommission|technical condition|reason/i)).toBeInTheDocument());
+    await waitFor(() => expect(within(content).getByText(/technical condition/i)).toBeInTheDocument());
   });
 });
 

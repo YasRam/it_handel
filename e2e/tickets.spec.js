@@ -2,7 +2,7 @@
 // and rates; internal notes stay hidden; the bell shows notifications; knowledge base, reports and settings open.
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { login, watchErrors, openTab } = require('./helpers');
+const { login, watchErrors, openTab, openMenu } = require('./helpers');
 
 // Screenshots for a quick visual check (outside test-results, which Playwright clears on every run).
 const shot = (name) => path.join(require('os').tmpdir(), 'it-handel-screens', `${name}.png`);
@@ -132,7 +132,8 @@ test.describe('helpdesk', () => {
   test('knowledge base suggests articles while a user types a title', async ({ page }) => {
     await login(page, 'admin');
     await page.request.post('/api/helpdesk/kb', { data: { title: 'Outlook keeps asking for password', body: 'Remove the saved credentials.' } });
-    await page.locator('.logout-btn').click();
+    await openMenu(page);
+    await page.locator('[data-action="logout"]').click();
     await login(page, 'user');
     await openTab(page, 'tickets');
     await page.getByRole('button', { name: 'New ticket' }).click();
