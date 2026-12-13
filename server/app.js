@@ -7,7 +7,7 @@ const helmet = require('helmet');
 const session = require('express-session');
 const config = require('./config');
 const db = require('./db');
-const { loadUser } = require('./middleware/auth');
+const { loadUser, blockUntilPasswordChanged } = require('./middleware/auth');
 const { notFoundHandler, errorHandler } = require('./middleware/errors');
 
 const app = express();
@@ -54,6 +54,7 @@ app.use(session({
   },
 }));
 app.use(loadUser);
+app.use(blockUntilPasswordChanged);
 
 app.use('/api', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));

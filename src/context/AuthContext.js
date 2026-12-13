@@ -38,7 +38,7 @@ export function AuthProvider({ children }) {
   const isViewer = user?.role === ROLES.VIEWER;
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, loadUser, isAdmin, isProvider, isViewer }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, loadUser, setUser, isAdmin, isProvider, isViewer }}>
       {children}
     </AuthContext.Provider>
   );

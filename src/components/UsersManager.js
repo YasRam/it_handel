@@ -10,10 +10,11 @@ function UsersManager({ onError }) {
   const [error, setError] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
-  const [form, setForm] = useState({ username: '', password: '', role: 'user', location_id: '', email: '' });
+  const [form, setForm] = useState({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '' });
   const { t } = useI18n();
   const [saving, setSaving] = useState(false);
   const [locationFilter, setLocationFilter] = useState('');
+  const [search, setSearch] = useState('');
 
   const loadUsers = useCallback(async () => {
     try {
@@ -46,13 +47,13 @@ function UsersManager({ onError }) {
   }, [loadLocations]);
 
   const resetForm = () => {
-    setForm({ username: '', password: '', role: 'user', location_id: '', email: '' });
+    setForm({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '' });
     setEditingUser(null);
     setShowForm(false);
   };
 
   const handleCreate = () => {
-    setForm({ username: '', password: '', role: 'user', location_id: '', email: '' });
+    setForm({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '' });
     setEditingUser(null);
     setShowForm(true);
   };
@@ -64,6 +65,9 @@ function UsersManager({ onError }) {
       role: (user.role && String(user.role).toLowerCase()) || 'user',
       location_id: user.location_id ? String(user.location_id) : '',
       email: user.email || '',
+      full_name: user.full_name || '',
+      phone: user.phone || '',
+      department: user.department || '',
     });
     setEditingUser(user);
     setShowForm(true);
@@ -77,6 +81,9 @@ function UsersManager({ onError }) {
       role: role || 'user',
       location_id: form.location_id ? parseInt(form.location_id, 10) : null,
       email: String(form.email || '').trim(),
+      full_name: String(form.full_name || '').trim(),
+      phone: String(form.phone || '').trim(),
+      department: String(form.department || '').trim(),
     };
     if (form.password && String(form.password).trim()) payload.password = String(form.password).trim();
 
@@ -116,6 +123,26 @@ function UsersManager({ onError }) {
     }
   };
 
+  /** Enable/disable or unlock an account from the table. */
+  const handleQuickUpdate = async (id, data) => {
+    try {
+      setError(null);
+      await updateUser(id, data);
+      await loadUsers();
+    } catch (err) {
+      setError(err.message);
+      onError?.(err.message);
+    }
+  };
+
+  const q = search.trim().toLowerCase();
+  const shownUsers = q
+    ? users.filter((u) => [u.username, u.full_name, u.email, u.department, u.phone]
+      .some((v) => v && String(v).toLowerCase().includes(q)))
+    : users;
+
+  const formatLogin = (value) => (value ? new Date(value).toLocaleString() : t('users.never'));
+
   if (loading) {
     return <p className="empty-message">{t('users.loading')}</p>;
   }
@@ -130,6 +157,13 @@ function UsersManager({ onError }) {
             + {t('users.add')}
           </button>
         )}
+      </div>
+
+      <div className="users-filter">
+        <label>
+          {t('users.search')}
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('users.searchHint')} />
+        </label>
       </div>
 
       {locations.length > 1 && (
@@ -224,6 +258,36 @@ function UsersManager({ onError }) {
               />
             </label>
           </div>
+          <div className="form-row">
+            <label>
+              {t('users.fullName')}
+              <input
+                type="text"
+                value={form.full_name}
+                maxLength={100}
+                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, full_name: value })); }}
+              />
+            </label>
+            <label>
+              {t('users.phone')}
+              <input
+                type="tel"
+                value={form.phone}
+                maxLength={30}
+                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, phone: value })); }}
+              />
+            </label>
+            <label>
+              {t('users.department')}
+              <input
+                type="text"
+                value={form.department}
+                maxLength={100}
+                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, department: value })); }}
+              />
+            </label>
+          </div>
+          <p className="users-subtitle">{t('users.mustChangeHint')}</p>
           <div className="form-actions">
             <button type="submit" className="add-btn" disabled={saving}>
               {editingUser ? t('common.save') : t('users.add')}
@@ -240,18 +304,40 @@ function UsersManager({ onError }) {
           <thead>
             <tr>
               <th>{t('login.username')}</th>
+              <th>{t('users.fullName')}</th>
+              <th>{t('users.email')}</th>
               <th>{t('users.role')}</th>
               <th>{t('common.location')}</th>
+              <th>{t('users.teams')}</th>
+              <th>{t('users.status')}</th>
+              <th>{t('users.lastLogin')}</th>
               <th>{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
-              <tr key={u.id}>
+            {shownUsers.map((u) => (
+              <tr key={u.id} className={u.active === false ? 'user-disabled' : undefined}>
                 <td>{u.username}</td>
+                <td>{u.full_name || '—'}</td>
+                <td>{u.email || '—'}</td>
                 <td><span className="role-badge-inline">{t(`role.${u.role}`)}</span></td>
                 <td>{u.location_name || '—'}</td>
+                <td>{u.teams || '—'}</td>
                 <td>
+                  {u.active === false ? t('users.disabled') : t('users.active')}
+                  {u.locked && <> · {t('users.locked')}</>}
+                  {u.must_change_password && <> · {t('users.mustChange')}</>}
+                </td>
+                <td>{formatLogin(u.last_login_at)}</td>
+                <td>
+                  {u.locked && (
+                    <button type="button" className="edit-btn" onClick={() => handleQuickUpdate(u.id, { unlock: true })}>
+                      {t('users.unlock')}
+                    </button>
+                  )}
+                  <button type="button" className="edit-btn" onClick={() => handleQuickUpdate(u.id, { active: u.active === false })}>
+                    {u.active === false ? t('users.enable') : t('users.disable')}
+                  </button>
                   <button type="button" className="edit-btn" onClick={() => handleEdit(u)} aria-label={t('users.editNamed', { name: u.username })}>
                     {t('common.edit')}
                   </button>

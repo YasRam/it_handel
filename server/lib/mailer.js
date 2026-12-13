@@ -50,4 +50,18 @@ async function sendTicketMail(to, kind, data) {
   });
 }
 
-module.exports = { enabled, sendTicketMail };
+async function sendPasswordResetMail(to, link, minutes) {
+  await getTransport().sendMail({
+    from: config.smtp.from,
+    to,
+    subject: 'Reset your password / إعادة تعيين كلمة المرور',
+    text: [
+      `Open this link to choose a new password. It works once and expires in ${minutes} minutes.`,
+      `افتح هذا الرابط لاختيار كلمة مرور جديدة. يعمل مرة واحدة وتنتهي صلاحيته خلال ${minutes} دقيقة.`,
+      `\n${link}`,
+      '\nIf you did not ask for this, ignore this e-mail.',
+    ].join('\n'),
+  });
+}
+
+module.exports = { enabled, sendTicketMail, sendPasswordResetMail };
