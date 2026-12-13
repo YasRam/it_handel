@@ -87,6 +87,9 @@ module.exports = {
   bcryptRounds: isTest ? 4 : 12,
   passwordMinLength: 8,
   loginRateLimit: { windowMs: 15 * 60 * 1000, max: 10 },
+  // A single account is locked for `minutes` after `maxFailures` wrong passwords in a row.
+  accountLockout: { maxFailures: 5, minutes: 15 },
+  passwordResetMinutes: 60,
   // Demo users (admin/admin123 ...) are only created outside production unless explicitly enabled.
   seedDemoUsers: process.env.SEED_DEMO_USERS
     ? process.env.SEED_DEMO_USERS === 'true'

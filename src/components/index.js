@@ -10,6 +10,7 @@ export { default as DeviceExcelActions } from './DeviceExcelActions';
 export { default as DecommissioningForm } from './DecommissioningForm';
 export { default as DeviceTypesManager } from './DeviceTypesManager';
 export { default as Login } from './Login';
+export { default as ChangePassword } from './ChangePassword';
 export { default as DecommissionedDevicesList } from './DecommissionedDevicesList';
 export { default as PendingDecommissionRequests } from './PendingDecommissionRequests';
 export { default as UsersManager } from './UsersManager';
