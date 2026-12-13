@@ -6,6 +6,7 @@ import LanguageSwitcher from './components/LanguageSwitcher';
 import FloorMaps from './components/floorMaps/FloorMaps';
 import Tickets from './components/tickets/Tickets';
 import NotificationBell from './components/tickets/NotificationBell';
+import NavIcon from './components/NavIcon';
 import { createTodo, fetchTodos, updateTodoStatus, deleteTodo } from './api/todoApi';
 import { ticketCounts } from './api/ticketApi';
 import { fetchLocations } from './api/locationApi';
@@ -15,6 +16,7 @@ import './App.css';
 function App() {
   const { user, loading: authLoading, login, logout, setUser, isAdmin, isProvider, isViewer } = useAuth();
   const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { t } = useI18n();
   // A link like /?ticket=12 (from an e-mail) opens that ticket.
   const linkedTicket = useRef(Number(new URLSearchParams(window.location.search).get('ticket')) || null);
@@ -178,24 +180,80 @@ function App() {
     return <LoadingState />;
   }
 
+  const navItems = [
+    { key: 'todos', label: t('nav.todos'), icon: 'todos' },
+    { key: 'tickets', label: t('nav.tickets'), icon: 'tickets', badge: ticketBadge },
+    { key: 'devices', label: t('nav.devices'), icon: 'devices' },
+    { key: 'maps', label: t('nav.maps'), icon: 'maps' },
+    (isAdmin || isProvider) && { key: 'device-types', label: t('nav.deviceTypes'), icon: 'types' },
+    { key: 'locations', label: t('nav.locations'), icon: 'locations' },
+    isAdmin && { key: 'users', label: t('nav.users'), icon: 'users' },
+    isAdmin && { key: 'activity', label: t('nav.activity'), icon: 'activity' },
+    { key: 'decommissioned', label: t('nav.decommissioned'), icon: 'archive' },
+    (isAdmin || isProvider) && { key: 'pending-requests', label: t('nav.pending'), icon: 'pending' },
+  ].filter(Boolean);
+  const currentLabel = navItems.find((i) => i.key === activeTab)?.label || '';
+  const goTo = (key) => { setActiveTab(key); setMenuOpen(false); };
+
   return (
-    <div className="App">
-      <div className={`todo-container${activeTab === 'maps' || activeTab === 'tickets' ? ' is-wide' : ''}`}>
-        <div className="app-header-row">
-          <h1>{t('app.title')}</h1>
-          <div className="user-badge">
-            <span className={`name-by-role name-role-${user.role || 'user'}`}>{user.username}</span>
-            {user.location?.name && <span className="location-badge">{user.location.name}</span>}
-            <NotificationBell onOpenTicket={openTicket} onNew={onNotification} />
-            <LanguageSwitcher />
-            <button type="button" className="cancel-btn logout-btn" onClick={() => setShowPasswordForm((v) => !v)}>
-              {t('account.change')}
-            </button>
-            <button type="button" className="cancel-btn logout-btn" onClick={logout}>
-              {t('app.logout')}
-            </button>
-          </div>
+    <div className="App app-shell">
+      <aside id="app-sidebar" className={`sidebar${menuOpen ? ' is-open' : ''}`} aria-label={t('nav.label')}>
+        <div className="sidebar-brand">
+          <span className="brand-mark" aria-hidden="true">IT</span>
+          <span className="brand-name">{t('app.title')}</span>
         </div>
+        <nav className="app-tabs side-nav" aria-label={t('nav.label')}>
+          {navItems.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={`tab-btn ${activeTab === item.key ? 'active' : ''}`}
+              data-tab={item.key}
+              aria-current={activeTab === item.key ? 'page' : undefined}
+              onClick={() => goTo(item.key)}
+            >
+              <NavIcon name={item.icon} />
+              <span className="tab-label">{item.label}</span>
+              {item.badge > 0 && <span className="tab-badge">{item.badge}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          <div className="sidebar-user">
+            <span className={`name-by-role name-role-${user.role || 'user'}`}>{user.full_name || user.username}</span>
+            <span className="sidebar-user-meta">
+              {t(`role.${user.role || 'user'}`)}
+              {user.location?.name && <> · {user.location.name}</>}
+            </span>
+          </div>
+          <LanguageSwitcher />
+          <button type="button" className="sidebar-action" onClick={() => { setShowPasswordForm((v) => !v); setMenuOpen(false); }}>
+            {t('account.change')}
+          </button>
+          <button type="button" className="sidebar-action" data-action="logout" onClick={logout}>
+            {t('app.logout')}
+          </button>
+        </div>
+      </aside>
+      {menuOpen && <button type="button" className="sidebar-backdrop" aria-label={t('common.close')} onClick={() => setMenuOpen(false)} />}
+
+      <div className="app-main">
+        <header className="topbar">
+          <button
+            type="button"
+            className="menu-toggle"
+            aria-label={t('nav.menu')}
+            aria-expanded={menuOpen}
+            aria-controls="app-sidebar"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <span aria-hidden="true">☰</span>
+          </button>
+          <h1 className="topbar-title">{currentLabel}</h1>
+          <NotificationBell onOpenTicket={openTicket} onNew={onNotification} />
+        </header>
+
+      <div className={`todo-container${activeTab === 'maps' || activeTab === 'tickets' ? ' is-wide' : ''}`}>
         <ErrorAlert message={error} />
         {showPasswordForm && (
           <ChangePassword
@@ -203,98 +261,6 @@ function App() {
             onCancel={() => setShowPasswordForm(false)}
           />
         )}
-
-        <nav className="app-tabs" aria-label={t('nav.label')}>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'todos' ? 'active' : ''}`}
-            data-tab="todos"
-            onClick={() => setActiveTab('todos')}
-          >
-            {t('nav.todos')}
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'tickets' ? 'active' : ''}`}
-            data-tab="tickets"
-            onClick={() => setActiveTab('tickets')}
-          >
-            {t('nav.tickets')}
-            {ticketBadge > 0 && <span className="tab-badge">{ticketBadge}</span>}
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'devices' ? 'active' : ''}`}
-            data-tab="devices"
-            onClick={() => setActiveTab('devices')}
-          >
-            {t('nav.devices')}
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'maps' ? 'active' : ''}`}
-            data-tab="maps"
-            onClick={() => setActiveTab('maps')}
-          >
-            {t('nav.maps')}
-          </button>
-          {(isAdmin || isProvider) && (
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === 'device-types' ? 'active' : ''}`}
-            data-tab="device-types"
-              onClick={() => setActiveTab('device-types')}
-            >
-              {t('nav.deviceTypes')}
-            </button>
-          )}
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'locations' ? 'active' : ''}`}
-            data-tab="locations"
-            onClick={() => setActiveTab('locations')}
-          >
-            {t('nav.locations')}
-          </button>
-          {isAdmin && (
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`}
-            data-tab="users"
-              onClick={() => setActiveTab('users')}
-            >
-              {t('nav.users')}
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === 'activity' ? 'active' : ''}`}
-            data-tab="activity"
-              onClick={() => setActiveTab('activity')}
-            >
-              {t('nav.activity')}
-            </button>
-          )}
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'decommissioned' ? 'active' : ''}`}
-            data-tab="decommissioned"
-            onClick={() => setActiveTab('decommissioned')}
-          >
-            {t('nav.decommissioned')}
-          </button>
-          {(isAdmin || isProvider) && (
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === 'pending-requests' ? 'active' : ''}`}
-            data-tab="pending-requests"
-              onClick={() => setActiveTab('pending-requests')}
-            >
-              {t('nav.pending')}
-            </button>
-          )}
-        </nav>
 
         {activeTab === 'todos' && (
           <>
@@ -391,6 +357,7 @@ function App() {
             <UsersManager onError={setError} />
           </div>
         )}
+      </div>
       </div>
       <Toast
         message={toastMessage}
