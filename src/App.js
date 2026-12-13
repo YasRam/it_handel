@@ -192,11 +192,11 @@ function App() {
     { key: 'decommissioned', label: t('nav.decommissioned'), icon: 'archive' },
     (isAdmin || isProvider) && { key: 'pending-requests', label: t('nav.pending'), icon: 'pending' },
   ].filter(Boolean);
-  const currentLabel = navItems.find((i) => i.key === activeTab)?.label || '';
+  const current = navItems.find((i) => i.key === activeTab);
   const goTo = (key) => { setActiveTab(key); setMenuOpen(false); };
 
   return (
-    <div className="App app-shell">
+    <div className="App app-shell" data-section={activeTab}>
       <aside id="app-sidebar" className={`sidebar${menuOpen ? ' is-open' : ''}`} aria-label={t('nav.label')}>
         <div className="sidebar-brand">
           <span className="brand-mark" aria-hidden="true">IT</span>
@@ -212,7 +212,7 @@ function App() {
               aria-current={activeTab === item.key ? 'page' : undefined}
               onClick={() => goTo(item.key)}
             >
-              <NavIcon name={item.icon} />
+              <span className="nav-chip"><NavIcon name={item.icon} /></span>
               <span className="tab-label">{item.label}</span>
               {item.badge > 0 && <span className="tab-badge">{item.badge}</span>}
             </button>
@@ -249,7 +249,8 @@ function App() {
           >
             <span aria-hidden="true">☰</span>
           </button>
-          <h1 className="topbar-title">{currentLabel}</h1>
+          {current && <span className="topbar-chip" aria-hidden="true"><NavIcon name={current.icon} /></span>}
+          <h1 className="topbar-title">{current?.label || ''}</h1>
           <NotificationBell onOpenTicket={openTicket} onNew={onNotification} />
         </header>
 
