@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { TodoForm, TodoBoard, ErrorAlert, LoadingState, DeviceManager, DeviceTypesManager, Login, DecommissionedDevicesList, PendingDecommissionRequests, UsersManager, LocationsManager, ActivityLog, Toast } from './components';
+import { TodoForm, TodoBoard, ErrorAlert, LoadingState, DeviceManager, DeviceTypesManager, Login, ChangePassword, DecommissionedDevicesList, PendingDecommissionRequests, UsersManager, LocationsManager, ActivityLog, Toast } from './components';
 import { useAuth } from './context/AuthContext';
 import { useI18n } from './i18n';
 import LanguageSwitcher from './components/LanguageSwitcher';
@@ -13,7 +13,8 @@ import { STATUS } from './constants';
 import './App.css';
 
 function App() {
-  const { user, loading: authLoading, login, logout, isAdmin, isProvider, isViewer } = useAuth();
+  const { user, loading: authLoading, login, logout, setUser, isAdmin, isProvider, isViewer } = useAuth();
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
   const { t } = useI18n();
   // A link like /?ticket=12 (from an e-mail) opens that ticket.
   const linkedTicket = useRef(Number(new URLSearchParams(window.location.search).get('ticket')) || null);
@@ -30,7 +31,7 @@ function App() {
   const [toastMessage, setToastMessage] = useState('');
 
   const loadLocations = useCallback(async () => {
-    if (!user) return;
+    if (!user || user.must_change_password) return;
     try {
       const data = await fetchLocations();
       setLocations(data);
@@ -40,7 +41,7 @@ function App() {
   }, [user]);
 
   const loadTodos = useCallback(async () => {
-    if (!user) return;
+    if (!user || user.must_change_password) return;
     try {
       setError(null);
       const data = await fetchTodos(todoLocationFilter || null);
@@ -165,6 +166,14 @@ function App() {
     );
   }
 
+  if (user.must_change_password) {
+    return (
+      <div className="App">
+        <ChangePassword forced onDone={setUser} onLogout={logout} />
+      </div>
+    );
+  }
+
   if (loading) {
     return <LoadingState />;
   }
@@ -179,12 +188,21 @@ function App() {
             {user.location?.name && <span className="location-badge">{user.location.name}</span>}
             <NotificationBell onOpenTicket={openTicket} onNew={onNotification} />
             <LanguageSwitcher />
+            <button type="button" className="cancel-btn logout-btn" onClick={() => setShowPasswordForm((v) => !v)}>
+              {t('account.change')}
+            </button>
             <button type="button" className="cancel-btn logout-btn" onClick={logout}>
               {t('app.logout')}
             </button>
           </div>
         </div>
         <ErrorAlert message={error} />
+        {showPasswordForm && (
+          <ChangePassword
+            onDone={(u) => { setUser(u); setShowPasswordForm(false); setToastMessage(t('account.changed')); }}
+            onCancel={() => setShowPasswordForm(false)}
+          />
+        )}
 
         <nav className="app-tabs" aria-label={t('nav.label')}>
           <button

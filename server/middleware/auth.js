@@ -6,14 +6,22 @@ const WRITER_ROLES = ['admin', 'provider', 'user'];
 
 const selectUser = {
   get: (id) => db.get(`
-    SELECT u.id, u.username, u.role, u.location_id, l.name AS location_name
+    SELECT u.id, u.username, u.role, u.location_id, u.full_name, u.active, u.must_change_password, u.session_version,
+           l.name AS location_name
     FROM users u LEFT JOIN locations l ON u.location_id = l.id
     WHERE u.id = ?
   `, id),
 };
 
 function toPublicUser(row) {
-  const user = { id: row.id, username: row.username, role: row.role, location_id: row.location_id };
+  const user = {
+    id: row.id,
+    username: row.username,
+    role: row.role,
+    location_id: row.location_id,
+    full_name: row.full_name || null,
+    must_change_password: !!row.must_change_password,
+  };
   if (row.location_id && row.location_name) {
     user.location = { id: row.location_id, name: row.location_name };
   }
@@ -33,8 +41,8 @@ async function loadUser(req, res, next) {
   }
   if (!sessionUserId) return next();
   const row = await selectUser.get(sessionUserId);
-  if (!row) {
-    // Account was deleted: end the session.
+  if (!row || !row.active || (req.session.sessionVersion || 0) !== row.session_version) {
+    // Account was deleted or disabled, or signed out everywhere: end the session.
     return req.session.destroy(() => next());
   }
   req.user = toPublicUser(row);
@@ -52,7 +60,19 @@ const requireRole = (...roles) => (req, res, next) => {
   next();
 };
 
+/**
+ * While an account must change its password (new account or admin reset), only the auth
+ * endpoints work; every other API call is refused until the password is changed.
+ */
+const PASSWORD_CHANGE_ALLOWED = new Set(['/api/me', '/api/logout', '/api/change-password', '/api/health']);
+function blockUntilPasswordChanged(req, res, next) {
+  if (req.user?.must_change_password && req.path.startsWith('/api/') && !PASSWORD_CHANGE_ALLOWED.has(req.path)) {
+    return res.status(403).json({ error: 'Password change required' });
+  }
+  next();
+}
+
 /** Everyone except read-only viewers. */
 const requireWriter = requireRole(...WRITER_ROLES);
 
-module.exports = { ROLES, loadUser, requireAuth, requireRole, requireWriter, toPublicUser, selectUser };
+module.exports = { ROLES, loadUser, blockUntilPasswordChanged, requireAuth, requireRole, requireWriter, toPublicUser, selectUser };

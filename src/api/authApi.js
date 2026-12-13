@@ -38,3 +38,22 @@ export async function getMe() {
   const data = await res.json();
   return data;
 }
+
+async function postJson(path, body) {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...fetchOptions,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+export const changePassword = (currentPassword, newPassword) =>
+  postJson('/change-password', { current_password: currentPassword, new_password: newPassword });
+
+export const forgotPassword = (identifier) => postJson('/forgot-password', { identifier });
+
+export const resetPassword = (token, password) => postJson('/reset-password', { token, password });

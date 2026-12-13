@@ -350,6 +350,37 @@ const migrations = [
       DELETE FROM todos WHERE type = 'request';
     `,
   },
+  {
+    // Account management: profile fields, disabling instead of deleting, forced password change,
+    // last login, lockout after repeated failed logins, and password-reset tokens (stored hashed).
+    name: 'user_accounts',
+    sql: `
+      ALTER TABLE users ADD COLUMN full_name TEXT;
+      ALTER TABLE users ADD COLUMN phone TEXT;
+      ALTER TABLE users ADD COLUMN department TEXT;
+      ALTER TABLE users ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN last_login_at TIMESTAMPTZ;
+      ALTER TABLE users ADD COLUMN failed_logins INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN locked_until TIMESTAMPTZ;
+      -- Raised to sign a user out everywhere; each session remembers the value it started with.
+      ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE password_resets (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires_at TIMESTAMPTZ NOT NULL,
+        used_at TIMESTAMPTZ
+      );
+      CREATE INDEX idx_password_resets_user ON password_resets(user_id);
+
+      -- One-time setup steps that must not repeat (e.g. an account the owner may later delete).
+      CREATE TABLE app_flags (
+        name TEXT PRIMARY KEY,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 // Categories decide what a device can have: main devices get specs and components,
@@ -394,6 +425,16 @@ async function migrateUnlocked(db, upTo) {
   }
 }
 
+// Admin test account handed to the owner once (password shared privately, only its bcrypt hash is here).
+// It must change the password at first login. Created once: deleting it later does not bring it back.
+const TESTER_HASH = '$2b$12$jFCdIdq6ZCjDV7YeqOFKCOAR8t/MQSEmscmD9c4JgkyE9mI.00saS';
+async function createTesterOnce(db) {
+  if (await db.get("SELECT name FROM app_flags WHERE name = 'tester-account'")) return;
+  await db.run(`INSERT INTO users (username, password_hash, role, full_name, must_change_password)
+                VALUES ('tester', ?, 'admin', 'Test account', TRUE) ON CONFLICT (username) DO NOTHING`, TESTER_HASH);
+  await db.run("INSERT INTO app_flags (name) VALUES ('tester-account')");
+}
+
 async function seed(db) {
   await db.tx(async () => {
     for (const [name, category] of DEVICE_TYPES) {
@@ -407,6 +448,7 @@ async function seed(db) {
       await db.run('INSERT INTO places (location_id, name) VALUES (?, ?)', lid, 'Floor 1');
     }
     const hasUsers = (await db.get('SELECT COUNT(*) AS c FROM users')).c > 0;
+    if (config.isProduction) await createTesterOnce(db);
     if (hasUsers) return;
     const main = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
     const addUser = (u, p, r, l) => db.run(
@@ -424,6 +466,7 @@ async function seed(db) {
       const password = config.initialAdminPassword || crypto.randomBytes(12).toString('base64url');
       await addUser('admin', password, 'admin', null);
       if (!config.initialAdminPassword) {
+        await db.run("UPDATE users SET must_change_password = TRUE WHERE username = 'admin'");
         console.log(`[setup] Created user "admin" with password: ${password}  (change it after first login)`);
       }
     }
