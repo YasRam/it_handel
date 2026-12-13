@@ -1441,100 +1441,123 @@ body {
 .account-panel { max-width: 420px; margin: 0 0 1rem; padding: 1rem; border: 1px solid #dbe3e2; border-radius: 12px; background: #fff; }
 .account-panel h3 { margin-top: 0; }
 
-/* ===== App shell: side menu + top bar (replaces the old tab bar above the content) ===== */
-.app-shell {
-  padding: 0;
-  align-items: stretch;
-  justify-content: flex-start;
-  background: #eef3f4;
+
+/* =====================================================================
+   Theme: colourful admin dashboard.
+   Each section of the app has its own colour (--c). The side menu shows
+   every colour as an icon chip; the open section's colour carries into
+   the top bar and the page's main buttons, so you always know where you are.
+   ===================================================================== */
+:root {
+  --canvas: #f3f5fa;
+  --surface: #ffffff;
+  --ink: #172033;
+  --mute: #5b6478;
+  --line: #e2e7f0;
+  --field: #f8f9fc;
+  --danger: #c62828;
+  --font: 'Rubik', 'Segoe UI', Tahoma, sans-serif;
 }
+[data-tab='todos'], .app-shell[data-section='todos'] { --c: #6247d8; }
+[data-tab='tickets'], .app-shell[data-section='tickets'] { --c: #c9362f; }
+[data-tab='devices'], .app-shell[data-section='devices'] { --c: #1f6fd1; }
+[data-tab='maps'], .app-shell[data-section='maps'] { --c: #08795f; }
+[data-tab='device-types'], .app-shell[data-section='device-types'] { --c: #a86200; }
+[data-tab='locations'], .app-shell[data-section='locations'] { --c: #c2337a; }
+[data-tab='users'], .app-shell[data-section='users'] { --c: #8b3fc9; }
+[data-tab='activity'], .app-shell[data-section='activity'] { --c: #0a7ea4; }
+[data-tab='decommissioned'], .app-shell[data-section='decommissioned'] { --c: #7a5a4a; }
+[data-tab='pending-requests'], .app-shell[data-section='pending-requests'] { --c: #b35300; }
+
+body, [dir='rtl'] body, .App, [dir='rtl'] .App { font-family: var(--font); color: var(--ink); }
+
+/* ---- Sign-in ---- */
+.App:not(.app-shell) { background: linear-gradient(140deg, #6247d8 0%, #1f6fd1 55%, #08795f 100%); }
+.login-card { border-radius: 18px; }
+.login-card h1 { color: var(--ink); }
+.login-form input:focus { border-color: #1f6fd1; box-shadow: 0 0 0 3px rgba(31, 111, 209, 0.18); }
+
+/* ---- Shell ---- */
+.app-shell { --c: #1f6fd1; padding: 0; align-items: stretch; justify-content: flex-start; background: var(--canvas); }
 .sidebar {
   position: sticky;
   top: 0;
   flex: none;
-  width: 248px;
+  width: 256px;
   height: 100vh;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 1.25rem 0.75rem 1rem;
-  background: #0b3340;
-  color: #d4e3e6;
+  padding: 1.25rem 0.875rem 1rem;
+  background: var(--surface);
+  border-inline-end: 1px solid var(--line);
   overflow-y: auto;
 }
-.sidebar-brand { display: flex; align-items: center; gap: 0.625rem; padding: 0 0.5rem 0.75rem; }
+.sidebar-brand { display: flex; align-items: center; gap: 0.625rem; padding: 0 0.375rem 0.5rem; }
 .brand-mark {
   display: inline-grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #14b8a6;
-  color: #062a31;
-  font-weight: 800;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: conic-gradient(from 200deg, #6247d8, #c9362f, #a86200, #08795f, #1f6fd1, #6247d8);
+  color: #fff;
+  font-weight: 700;
   font-size: 0.85rem;
-  letter-spacing: 0.02em;
 }
-.brand-name { color: #fff; font-weight: 700; font-size: 1rem; line-height: 1.2; }
+.brand-name { color: var(--ink); font-weight: 700; font-size: 1.05rem; }
 
-.app-tabs.side-nav {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  width: auto;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  border-radius: 0;
-}
+.app-tabs.side-nav { flex-direction: column; flex-wrap: nowrap; width: auto; gap: 2px; margin: 0; padding: 0; background: none; border-radius: 0; }
 .side-nav .tab-btn {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  min-height: 42px;
-  padding: 0.5rem 0.75rem;
-  border-radius: 10px;
-  color: #c3d6da;
+  min-height: 44px;
+  padding: 0.375rem 0.5rem;
+  border-radius: 12px;
+  background: none;
+  color: #3a4357;
   font-weight: 500;
+  font-size: 0.9375rem;
   text-align: start;
+  box-shadow: none;
 }
-.side-nav .tab-btn:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
-.side-nav .tab-btn.active {
-  background: #0e7490;
-  color: #fff;
-  box-shadow: inset 3px 0 0 #5eead4;
+.nav-chip {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, #fff);
 }
-[dir='rtl'] .side-nav .tab-btn.active { box-shadow: inset -3px 0 0 #5eead4; }
-.side-nav .tab-btn:focus-visible { outline: 2px solid #5eead4; outline-offset: 1px; }
-.nav-icon { flex: none; opacity: 0.9; }
+.side-nav .tab-btn:hover { background: color-mix(in srgb, var(--c) 6%, #fff); color: var(--ink); }
+.side-nav .tab-btn.active { background: color-mix(in srgb, var(--c) 10%, #fff); color: color-mix(in srgb, var(--c) 78%, #000); font-weight: 600; box-shadow: none; }
+.side-nav .tab-btn.active .nav-chip { background: var(--c); color: #fff; }
+.side-nav .tab-btn:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
 .tab-label { flex: 1; min-width: 0; }
-.side-nav .tab-badge { position: static; margin-inline-start: auto; }
+.side-nav .tab-badge { position: static; margin-inline-start: auto; background: #c9362f; }
 
-.sidebar-footer {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.875rem 0.5rem 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-}
+.sidebar-footer { margin-top: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.375rem 0; border-top: 1px solid var(--line); }
 .sidebar-user { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
-.sidebar-user-meta { color: #a9c1c6; font-size: 0.8rem; }
+.sidebar-user-meta { color: var(--mute); font-size: 0.8125rem; }
 .sidebar .lang-switch { align-self: flex-start; }
 .sidebar-action {
   min-height: 36px;
   padding: 0.375rem 0.5rem;
   border: 0;
   border-radius: 8px;
-  background: transparent;
-  color: #d4e3e6;
+  background: none;
+  color: #3a4357;
   font: inherit;
   font-size: 0.875rem;
   text-align: start;
   cursor: pointer;
 }
-.sidebar-action:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.sidebar-action:hover { background: #f1f3f8; color: var(--ink); }
+.sidebar-action[data-action='logout'] { color: var(--danger); }
 
 .app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar {
@@ -1544,64 +1567,172 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  min-height: 64px;
-  padding: 0.625rem 1.75rem;
-  background: rgba(255, 255, 255, 0.92);
+  min-height: 68px;
+  padding: 0.625rem 2rem;
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
-  border-bottom: 1px solid #dde6e8;
+  border-bottom: 3px solid var(--c);
 }
-.topbar-title { flex: 1; margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a; letter-spacing: -0.01em; }
-.menu-toggle {
-  display: none;
-  width: 44px;
-  height: 44px;
-  border: 1px solid #dde6e8;
-  border-radius: 10px;
-  background: #fff;
-  color: #0f172a;
-  font-size: 1.25rem;
-  cursor: pointer;
-}
+.topbar-chip { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--c); color: #fff; }
+.topbar-title { flex: 1; margin: 0; font-size: 1.375rem; font-weight: 700; color: var(--ink); }
+.menu-toggle { display: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-size: 1.25rem; cursor: pointer; }
+.sidebar-backdrop { display: none; }
+
 .app-shell .todo-container,
 .app-shell .todo-container.is-wide {
   width: auto;
   max-width: none;
-  margin: 1.5rem 1.75rem 2rem;
+  margin: 1.5rem 2rem 2rem;
   padding: 1.5rem 1.75rem;
   border-radius: 16px;
-  border: 1px solid #e1e8ea;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.12);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: none;
 }
-.sidebar-backdrop { display: none; }
 
+/* ---- Inner pages: one set of controls everywhere ---- */
+.app-shell h2, .app-shell h3 { color: var(--ink); }
+.app-shell .add-btn {
+  background: var(--c);
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  font-weight: 600;
+}
+.app-shell .add-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c) 85%, #000); box-shadow: none; transform: none; }
+.app-shell .cancel-btn {
+  background: #fff;
+  color: #3a4357;
+  border: 1px solid #cfd6e3;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.app-shell .cancel-btn:hover { background: #f3f5fa; border-color: #b9c2d3; }
+.app-shell .edit-btn {
+  background: color-mix(in srgb, var(--c) 10%, #fff);
+  color: color-mix(in srgb, var(--c) 85%, #000);
+  border: 0;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.app-shell .edit-btn:hover { background: color-mix(in srgb, var(--c) 18%, #fff); }
+.app-shell .delete-btn-small { background: #fdecec; color: var(--danger); border: 0; border-radius: 8px; }
+.app-shell .delete-btn-small:hover { background: #f9d5d5; }
+
+.app-shell input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+.app-shell select,
+.app-shell textarea {
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #d5dbe7;
+  border-radius: 10px;
+  background-color: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+.app-shell select { padding-inline-end: 2rem; }
+.app-shell input:focus, .app-shell select:focus, .app-shell textarea:focus {
+  outline: none;
+  background-color: #fff;
+  border-color: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent);
+}
+.app-shell label { color: #3a4357; font-weight: 500; font-size: 0.875rem; }
+.app-shell .device-form-container,
+.app-shell .decommissioning-form-container { background: color-mix(in srgb, var(--c) 4%, #fff); border: 1px solid var(--line); border-radius: 14px; }
+
+.app-shell .device-types-table-wrapper,
+.app-shell .device-table-wrapper,
+.app-shell .users-table-wrapper { border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; }
+.app-shell table { border-collapse: collapse; width: 100%; }
+.app-shell .device-types-table th,
+.app-shell .device-table th {
+  background: color-mix(in srgb, var(--c) 6%, #fff);
+  color: #3a4357;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  text-transform: none;
+  letter-spacing: 0;
+  border-bottom: 1px solid var(--line);
+}
+.app-shell .device-types-table td,
+.app-shell .device-table td { border-bottom: 1px solid #eef1f6; }
+.app-shell .device-types-table tbody tr:hover,
+.app-shell .device-table tbody tr:hover { background: color-mix(in srgb, var(--c) 3%, #fff); }
+.app-shell .empty-message { color: var(--mute); }
+.app-shell .role-badge-inline { background: color-mix(in srgb, var(--c) 10%, #fff); color: color-mix(in srgb, var(--c) 85%, #000); }
+
+/* Helpdesk and floor maps use their own brand variable: follow the section colour. */
+.app-shell .tk { --tk-brand: var(--c); }
+.app-shell .fm { --fm-brand: var(--c); }
+
+/* ---- Small screens: the side menu slides in from the menu button ---- */
 @media (max-width: 900px) {
   .sidebar {
     position: fixed;
     inset-block: 0;
     inset-inline-start: 0;
     z-index: 60;
-    width: min(280px, 85vw);
+    width: min(288px, 86vw);
     transform: translateX(-100%);
     visibility: hidden;
     transition: transform 0.2s ease, visibility 0s linear 0.2s;
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 0 40px rgba(15, 23, 42, 0.25);
   }
   [dir='rtl'] .sidebar { transform: translateX(100%); }
   .sidebar.is-open,
   [dir='rtl'] .sidebar.is-open { transform: none; visibility: visible; transition: transform 0.2s ease; }
-  .sidebar-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    border: 0;
-    background: rgba(15, 23, 42, 0.45);
-  }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 50; border: 0; background: rgba(15, 23, 42, 0.45); }
   .menu-toggle { display: inline-grid; place-items: center; }
-  .topbar { padding: 0.5rem 0.75rem; }
+  .topbar { padding: 0.5rem 0.75rem; min-height: 60px; }
+  .topbar-chip { width: 34px; height: 34px; border-radius: 10px; }
+  .topbar-title { font-size: 1.125rem; }
   .app-shell .todo-container,
   .app-shell .todo-container.is-wide { margin: 0.75rem; padding: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none !important; }
 }
+
+/* Row actions and Excel buttons: same shape as the rest, colour says what they do. */
+.app-shell .edit-btn,
+.app-shell .move-btn,
+.app-shell .decommission-btn,
+.app-shell .delete-btn-small {
+  min-height: 32px;
+  padding: 0.25rem 0.625rem;
+  margin-inline-end: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  white-space: nowrap;
+}
+.app-shell .move-btn { background: #eef0fb; color: #4338ca; }
+.app-shell .move-btn:hover { background: #e0e4f8; }
+.app-shell .decommission-btn { background: #fff3e6; color: #9a4b00; }
+.app-shell .decommission-btn:hover { background: #ffe6cc; }
+.app-shell .excel-btn {
+  min-height: 40px;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid #cfe3d6;
+  border-radius: 10px;
+  background: #f0f8f3;
+  color: #17663a;
+  font-weight: 500;
+  box-shadow: none;
+}
+.app-shell .excel-btn:hover:not(:disabled) { background: #e2f2e8; }
+.app-shell .excel-btn:disabled { opacity: 0.55; }
+.app-shell .move-btn { width: auto; height: auto; }
+.app-shell .tk-queues button.is-on { background: color-mix(in srgb, var(--c) 10%, #fff); color: color-mix(in srgb, var(--c) 80%, #000); }
+.sidebar .lang-switch button.active { background: var(--ink); }
+.app-shell .users-filter { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.75rem 0; }
+.app-shell .users-filter label { display: flex; flex-direction: column; gap: 0.25rem; min-width: 240px; }
+.app-shell .users-table-wrapper td:last-child { white-space: nowrap; }
+.login-card .add-btn { background: #1f6fd1; box-shadow: none; border-radius: 10px; }
+.login-card .add-btn:hover:not(:disabled) { background: #185cb0; box-shadow: none; transform: none; }
+.login-card .lang-switch button.active { background: var(--ink); }
