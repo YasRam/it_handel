@@ -390,6 +390,7 @@ const ar = {
   'todo.requestStatus': 'الطلب "{name}" — {status}',
   'login.failed': 'فشل تسجيل الدخول',
   'nav.label': 'الأقسام',
+  'nav.menu': 'القائمة',
   'lang.switch': 'اللغة',
   'excel.col.type': 'النوع',
   'excel.col.model': 'الموديل',
