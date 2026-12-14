@@ -66,6 +66,7 @@ const addDevice = async (placeId, type = 'pc', x = null, y = null) =>
   await db.insert('INSERT INTO devices (type, status, place_id, map_x, map_y) VALUES (?, ?, ?, ?, ?)', type, 'active', placeId, x, y);
 
 beforeEach(async () => {
+  await db.run('DELETE FROM map_shapes');
   await db.run('DELETE FROM floor_map_access');
   await db.run('DELETE FROM floor_maps');
   await db.run('DELETE FROM components');
@@ -377,5 +378,80 @@ describe('Device types', () => {
     await agent.put(`/api/device-types/${id}`).send({ name: 'info kiosk', category: 'dependent' });
     assert.strictEqual((await db.get('SELECT type FROM devices WHERE id = ?', d)).type, 'info kiosk');
     assert.strictEqual((await agent.post('/api/device-types').send({ name: 'x', category: 'weird' })).status, 400);
+  });
+});
+
+describe('Drawings on a map', () => {
+  it('adds, edits, finds and deletes lines, rectangles and room names', async () => {
+    const agent = await admin();
+    const { id } = (await createMap(agent, await mainPlace())).body;
+    const line = await agent.post(`/api/maps/${id}/shapes`).send({ kind: 'line', points: [[0.1, 0.1], [0.5, 0.1]], color: '#ff0000' });
+    assert.strictEqual(line.status, 201);
+    assert.deepStrictEqual(line.body.points, [[0.1, 0.1], [0.5, 0.1]]);
+    const rect = await agent.post(`/api/maps/${id}/shapes`).send({ kind: 'rect', x: 0.2, y: 0.2, w: 0.3, h: 0.2 });
+    assert.strictEqual(rect.status, 201);
+    const label = await agent.post(`/api/maps/${id}/shapes`).send({ kind: 'label', x: 0.3, y: 0.3, text: 'X-Ray room' });
+    assert.strictEqual(label.status, 201);
+
+    const map = (await agent.get(`/api/maps/${id}`)).body;
+    assert.strictEqual(map.shapes.length, 3);
+
+    const edited = await agent.patch(`/api/maps/${id}/shapes/${label.body.id}`).send({ text: 'CT room' });
+    assert.strictEqual(edited.body.label, 'CT room');
+    const found = (await agent.get('/api/maps/find?q=ct')).body;
+    assert.strictEqual(found.length, 1);
+    assert.strictEqual(found[0].map_id, id);
+    assert.strictEqual(found[0].x, 0.3);
+
+    assert.strictEqual((await agent.delete(`/api/maps/${id}/shapes/${rect.body.id}`)).status, 200);
+    assert.strictEqual((await agent.get(`/api/maps/${id}`)).body.shapes.length, 2);
+  });
+
+  it('rejects bad shapes', async () => {
+    const agent = await admin();
+    const { id } = (await createMap(agent, await mainPlace())).body;
+    const bad = async (body) => assert.strictEqual((await agent.post(`/api/maps/${id}/shapes`).send(body)).status, 400, JSON.stringify(body));
+    await bad({ kind: 'circle' });
+    await bad({ kind: 'line', points: [[0.1, 0.1]] });
+    await bad({ kind: 'line', points: [[0.1, 0.1], [1.5, 0]] });
+    await bad({ kind: 'rect', x: 0.8, y: 0.1, w: 0.5, h: 0.1 });
+    await bad({ kind: 'label', x: 0.1, y: 0.1, text: '' });
+    await bad({ kind: 'line', points: [[0, 0], [1, 1]], color: 'red; x' });
+  });
+
+  it('viewers can see drawings but not change them; other locations cannot find them', async () => {
+    const agent = await admin();
+    const { id } = (await createMap(agent, await mainPlace())).body;
+    await agent.post(`/api/maps/${id}/shapes`).send({ kind: 'label', x: 0.5, y: 0.5, text: 'Server room' });
+    await makeUser('shape-viewer', 'viewer', await MAIN_LOC());
+    const viewer = await as('shape-viewer');
+    assert.strictEqual((await viewer.get(`/api/maps/${id}`)).body.shapes.length, 1);
+    assert.strictEqual((await viewer.post(`/api/maps/${id}/shapes`).send({ kind: 'label', x: 0.1, y: 0.1, text: 'x' })).status, 403);
+    const { locId } = await branch();
+    await makeUser('shape-branch', 'user', locId);
+    const other = await as('shape-branch');
+    assert.deepStrictEqual((await other.get('/api/maps/find?q=server')).body, []);
+  });
+});
+
+describe('Network uplinks across floors', () => {
+  it('links an internet point to a switch on another floor and refuses loops', async () => {
+    const agent = await admin();
+    const ground = await mainPlace();
+    const upstairs = await secondMainPlace();
+    const { id } = (await createMap(agent, ground)).body;
+    await createMap(agent, upstairs, { name: 'Floor 2' });
+    const point = await addDevice(ground, 'internet point', 0.5, 0.5);
+    const sw = await addDevice(upstairs, 'switch', 0.5, 0.5);
+    const res = await agent.patch(`/api/maps/${id}/devices/${point}`).send({ parents: [sw] });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.deepStrictEqual(res.body.parents, [sw]);
+
+    const map2 = (await agent.get('/api/maps')).body.find((m) => m.name === 'Floor 2');
+    const loop = await agent.patch(`/api/maps/${map2.id}/devices/${sw}`).send({ parents: [point] });
+    assert.strictEqual(loop.status, 400);
+
+    const pc = await addDevice(ground, 'pc', 0.2, 0.2);
+    assert.strictEqual((await agent.patch(`/api/maps/${id}/devices/${point}`).send({ parents: [pc] })).status, 400);
   });
 });

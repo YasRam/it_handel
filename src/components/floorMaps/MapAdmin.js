@@ -166,3 +166,30 @@ export function ConfirmModal({ title, message, confirmLabel, t, onConfirm, onClo
     </Modal>
   );
 }
+
+/** Text for a room name (or any note) drawn on the map. */
+export function LabelModal({ shape, t, onSave, onClose }) {
+  const [text, setText] = useState(shape.label || '');
+  const [size, setSize] = useState(shape.size || 1);
+  return (
+    <Modal
+      title={shape.id ? t('maps.editText') : t('maps.addText')}
+      onClose={onClose}
+      footer={(
+        <>
+          <button type="submit" form="fm-label-form" className="add-btn">{t('common.save')}</button>
+          <button type="button" className="cancel-btn" onClick={onClose}>{t('common.cancel')}</button>
+        </>
+      )}
+    >
+      <form id="fm-label-form" className="fm-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onSave(text.trim(), Number(size)); }}>
+        <label className="fm-wide">{t('maps.textLabel')}
+          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={80} required autoFocus placeholder={t('maps.textHint')} />
+        </label>
+        <label className="fm-wide">{t('maps.textSize')}
+          <input type="range" min="0.5" max="3" step="0.25" value={size} onChange={(e) => setSize(e.target.value)} />
+        </label>
+      </form>
+    </Modal>
+  );
+}

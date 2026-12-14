@@ -381,6 +381,24 @@ const migrations = [
       );
     `,
   },
+  {
+    // Lines, rectangles and room names drawn on top of a floor map. Stored as data (map fractions 0..1),
+    // not as pixels in the image, so they stay sharp, can be edited, and room names can be searched.
+    name: 'map_shapes',
+    sql: `
+      CREATE TABLE map_shapes (
+        id SERIAL PRIMARY KEY,
+        map_id INTEGER NOT NULL REFERENCES floor_maps(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('line', 'rect', 'label')),
+        data TEXT NOT NULL,
+        label TEXT,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX idx_map_shapes_map ON map_shapes(map_id);
+    `,
+  },
 ];
 
 // Categories decide what a device can have: main devices get specs and components,

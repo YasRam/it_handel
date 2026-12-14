@@ -109,3 +109,72 @@
 .fm-toast, .fm-busy { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--fm-ink); color: #fff; padding: 0.55rem 1rem; border-radius: 10px; z-index: 60; }
 .fm-busy { bottom: 64px; background: var(--fm-brand); }
 @media (prefers-reduced-motion: reduce) { .fm * { transition: none !important; animation: none !important; } }
+
+/* ---- Picking a map: building, then its floors; room search across all maps ---- */
+.fm-top { flex-direction: column; align-items: stretch; }
+.fm-pick { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+.fm-building { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.82rem; color: var(--fm-mute); }
+.fm-building select { min-width: 220px; }
+.fm-find { position: relative; flex: 1 1 260px; }
+.fm-find input { width: 100%; }
+.fm-found {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--fm-line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px -12px rgb(15 23 42 / 35%);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.fm-found button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 0.5rem 0.625rem; border: 0; border-radius: 8px; background: none; text-align: start; cursor: pointer; font: inherit; }
+.fm-found button:hover, .fm-found button:focus-visible { background: var(--fm-soft); }
+.fm-found small { color: var(--fm-mute); }
+.fm-found-none { display: block; margin-top: 0.25rem; font-size: 0.8rem; color: var(--fm-mute); }
+.fm-maps { flex-wrap: wrap; }
+
+/* ---- Legend: hide/show a type, show only one type, take a type off the map ---- */
+.fm-legend { align-items: center; }
+.fm-legend-head { flex-basis: 100%; display: flex; gap: 0.75rem; align-items: center; font-size: 0.8rem; color: var(--fm-mute); }
+.fm-legend-item { display: inline-flex; align-items: stretch; border: 1px solid var(--fm-line); border-radius: 8px; overflow: hidden; background: #fff; }
+.fm-legend .fm-legend-item button { border: 0; border-radius: 0; }
+.fm-legend-item.is-off > button:first-child { opacity: 0.45; text-decoration: line-through; }
+.fm-legend .fm-legend-only { border-inline-start: 1px solid var(--fm-line); color: var(--fm-brand); font-weight: 500; padding: 0.2rem 0.5rem; }
+.fm-legend .fm-legend-only.fm-danger { color: #b42318; }
+
+/* ---- Drawing on the map ---- */
+.fm-drawbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem 0.625rem;
+  margin-block-end: 0.5rem;
+  border: 1px dashed var(--fm-brand);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fm-brand) 5%, #fff);
+}
+.fm-seg button[aria-pressed='true'] { background: var(--fm-brand); color: #fff; }
+.fm-swatches { display: inline-flex; gap: 0.25rem; }
+.fm-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--fm-line); cursor: pointer; padding: 0; }
+.fm-swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--fm-ink); }
+.fm-drawhint { flex: 1 1 200px; font-size: 0.82rem; }
+.fm-shapes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.fm-shapes text { font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 0.25em; stroke-linejoin: round; }
+.fm-shapes.is-interactive .fm-shape { pointer-events: visiblePainted; cursor: pointer; }
+.fm-shapes.is-interactive rect { pointer-events: stroke; }
+.fm-shape.is-sel polyline, .fm-shape.is-sel rect { stroke-dasharray: 6 4; }
+.fm-shape.is-sel text { text-decoration: underline; }
+.fm-shape.is-focus text { animation: fm-pulse 1.2s ease-in-out 3; }
+@keyframes fm-pulse { 50% { opacity: 0.3; } }
+.fm-stage.is-drawing { cursor: crosshair; }
+.fm-stage.is-drawing.tool-select { cursor: default; }
+.fm-stage.is-drawing .fm-pin { pointer-events: none; opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) { .fm-shape.is-focus text { animation: none; } }
+.fm-legend .fm-legend-only.fm-danger { color: var(--fm-mute); font-weight: 400; }
+.fm-legend .fm-legend-only.fm-danger:hover, .fm-legend .fm-legend-only.fm-danger:focus-visible { color: #b42318; }
