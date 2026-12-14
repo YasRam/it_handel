@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useI18n, typeLabel } from '../i18n';
+import { useTableView, SortTh, TableSearch } from './TableTools';
 
 const DEVICE_STATUSES = ['active', 'inactive', 'maintenance'];
+const placeText = (d) => (d.place_name ? `${d.location_name || ''} — ${d.place_name}` : (d.location || ''));
 
 function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, onStatusChange, isEmptyFilter = false, canDelete = true, decommissionLabel, places = [], locations = [] }) {
   const [expandedIds, setExpandedIds] = useState(new Set());
@@ -9,6 +11,16 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
   const { t, lang } = useI18n();
   const locale = lang === 'ar' ? 'ar-EG' : undefined;
   const decommissionText = decommissionLabel || t('devices.decommission');
+  const columns = useMemo(() => ({
+    type: (d) => typeLabel(t, d.type),
+    user: (d) => d.user,
+    model: (d) => d.model,
+    serial: (d) => d.serial_number,
+    status: (d) => t(`status.${d.status}`),
+    place: placeText,
+    purchase: (d) => d.purchase_date,
+  }), [t]);
+  const view = useTableView(devices, columns);
 
   const toggleExpanded = (id) => {
     setExpandedIds((prev) => {
@@ -181,8 +193,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
           </div>
         );
       })()}
+      <TableSearch view={view} />
       <div className="device-cards">
-        {devices.map((device) => (
+        {view.rows.map((device) => (
           <DeviceCard key={device.id} device={device} />
         ))}
       </div>
@@ -190,18 +203,18 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
         <table className="device-table">
         <thead>
           <tr>
-            <th>{t('devices.type')}</th>
-            <th>{t('devices.user')}</th>
-            <th>{t('devices.model')}</th>
-            <th>{t('devices.serial')}</th>
-            <th>{t('devices.status')}</th>
-            <th>{t('devices.place')}</th>
-            <th>{t('devices.purchaseDate')}</th>
+            <SortTh view={view} col="type">{t('devices.type')}</SortTh>
+            <SortTh view={view} col="user">{t('devices.user')}</SortTh>
+            <SortTh view={view} col="model">{t('devices.model')}</SortTh>
+            <SortTh view={view} col="serial">{t('devices.serial')}</SortTh>
+            <SortTh view={view} col="status">{t('devices.status')}</SortTh>
+            <SortTh view={view} col="place">{t('devices.place')}</SortTh>
+            <SortTh view={view} col="purchase">{t('devices.purchaseDate')}</SortTh>
             <th>{t('common.actions')}</th>
           </tr>
         </thead>
         <tbody>
-          {devices.map((device) => (
+          {view.rows.map((device) => (
             <tr key={device.id}>
               <td>{typeLabel(t, device.type)}</td>
               <td>{device.user || '—'}</td>
@@ -210,7 +223,7 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
               <td>
                 <StatusControl device={device} />
               </td>
-              <td>{device.place_name ? `${device.location_name || ''} — ${device.place_name}` : (device.location || '—')}</td>
+              <td>{placeText(device) || '—'}</td>
               <td>{formatDate(device.purchase_date)}</td>
               <td>
                 <div className="device-actions">

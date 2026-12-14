@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchDeviceTypes, createDeviceType, updateDeviceType, deleteDeviceType } from '../api/deviceTypeApi';
 import { useI18n, typeLabel } from '../i18n';
+import { useTableView, SortTh, TableSearch } from './TableTools';
 
 function DeviceTypesManager({ onError, onTypesChange }) {
   const [types, setTypes] = useState([]);
@@ -11,6 +12,8 @@ function DeviceTypesManager({ onError, onTypesChange }) {
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const { t } = useI18n();
+  const columns = useMemo(() => ({ id: (dt) => dt.id, name: (dt) => typeLabel(t, dt.name) }), [t]);
+  const view = useTableView(types, columns);
 
   const loadTypes = useCallback(async () => {
     try {
@@ -174,6 +177,7 @@ function DeviceTypesManager({ onError, onTypesChange }) {
         <p className="device-type-hint">{t('types.duplicate')}</p>
       )}
 
+      {types.length > 0 && <TableSearch view={view} />}
       <div className="device-types-table-wrapper">
         {types.length === 0 ? (
           <p className="device-types-empty">
@@ -183,13 +187,13 @@ function DeviceTypesManager({ onError, onTypesChange }) {
           <table className="device-types-table">
             <thead>
               <tr>
-                <th>{t('types.id')}</th>
-                <th>{t('types.name')}</th>
+                <SortTh view={view} col="id">{t('types.id')}</SortTh>
+                <SortTh view={view} col="name">{t('types.name')}</SortTh>
                 <th>{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody>
-              {types.map((dt) => (
+              {view.rows.map((dt) => (
                 <tr key={dt.id}>
                   <td>{dt.id}</td>
                   <td>

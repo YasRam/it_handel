@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { fetchDecommissionedDevices } from '../api/deviceApi';
 import { fetchLocations } from '../api/locationApi';
 import { useI18n, typeLabel } from '../i18n';
+import { useTableView, SortTh, TableSearch } from './TableTools';
 
 function DecommissionedDevicesList({ onError, isAdmin }) {
   const [devices, setDevices] = useState([]);
@@ -9,6 +10,18 @@ function DecommissionedDevicesList({ onError, isAdmin }) {
   const [locationFilter, setLocationFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const { t, lang } = useI18n();
+  const columns = useMemo(() => ({
+    type: (d) => typeLabel(t, d.type),
+    model: (d) => d.model,
+    serial: (d) => d.serial_number,
+    user: (d) => d.user,
+    location: (d) => d.location_name || d.location,
+    condition: (d) => d.technical_condition,
+    reason: (d) => d.reason_for_decommissioning,
+    details: (d) => d.notes,
+    date: (d) => d.decommissioning_date,
+  }), [t]);
+  const view = useTableView(devices, columns);
 
   const load = useCallback(async () => {
     try {
@@ -68,23 +81,24 @@ function DecommissionedDevicesList({ onError, isAdmin }) {
         <p className="empty-message">{t('decom.none')}</p>
       ) : (
     <div className="device-list">
+      <TableSearch view={view} />
       <div className="device-types-table-wrapper">
         <table className="device-types-table device-table">
           <thead>
             <tr>
-              <th>{t('devices.type')}</th>
-              <th>{t('devices.model')}</th>
-              <th>{t('devices.serial')}</th>
-              <th>{t('devices.user')}</th>
-              <th>{t('common.location')}</th>
-              <th>{t('decom.condition')}</th>
-              <th>{t('decom.reasonShort')}</th>
-              <th>{t('decom.details')}</th>
-              <th>{t('common.date')}</th>
+              <SortTh view={view} col="type">{t('devices.type')}</SortTh>
+              <SortTh view={view} col="model">{t('devices.model')}</SortTh>
+              <SortTh view={view} col="serial">{t('devices.serial')}</SortTh>
+              <SortTh view={view} col="user">{t('devices.user')}</SortTh>
+              <SortTh view={view} col="location">{t('common.location')}</SortTh>
+              <SortTh view={view} col="condition">{t('decom.condition')}</SortTh>
+              <SortTh view={view} col="reason">{t('decom.reasonShort')}</SortTh>
+              <SortTh view={view} col="details">{t('decom.details')}</SortTh>
+              <SortTh view={view} col="date">{t('common.date')}</SortTh>
             </tr>
           </thead>
           <tbody>
-            {devices.map((d) => (
+            {view.rows.map((d) => (
               <tr key={d.id}>
                 <td>{typeLabel(t, d.type)}</td>
                 <td>{d.model || '—'}</td>
