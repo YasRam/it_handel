@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchUsers, createUser, updateUser, deleteUser } from '../api/userApi';
 import { fetchLocations } from '../api/locationApi';
 import { useI18n } from '../i18n';
+import { useTableView, SortTh, TableSearch } from './TableTools';
 
 function UsersManager({ onError }) {
   const [users, setUsers] = useState([]);
@@ -12,9 +13,21 @@ function UsersManager({ onError }) {
   const [editingUser, setEditingUser] = useState(null);
   const [form, setForm] = useState({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '' });
   const { t } = useI18n();
+  const columns = useMemo(() => ({
+    username: (u) => u.username,
+    name: (u) => u.full_name,
+    email: (u) => u.email,
+    role: (u) => t(`role.${u.role}`),
+    location: (u) => u.location_name,
+    teams: (u) => u.teams,
+    status: (u) => (u.active === false ? t('users.disabled') : t('users.active')),
+    login: (u) => u.last_login_at,
+    department: (u) => u.department,
+    phone: (u) => u.phone,
+  }), [t]);
+  const view = useTableView(users, columns);
   const [saving, setSaving] = useState(false);
   const [locationFilter, setLocationFilter] = useState('');
-  const [search, setSearch] = useState('');
 
   const loadUsers = useCallback(async () => {
     try {
@@ -135,12 +148,6 @@ function UsersManager({ onError }) {
     }
   };
 
-  const q = search.trim().toLowerCase();
-  const shownUsers = q
-    ? users.filter((u) => [u.username, u.full_name, u.email, u.department, u.phone]
-      .some((v) => v && String(v).toLowerCase().includes(q)))
-    : users;
-
   const formatLogin = (value) => (value ? new Date(value).toLocaleString() : t('users.never'));
 
   if (loading) {
@@ -159,12 +166,7 @@ function UsersManager({ onError }) {
         )}
       </div>
 
-      <div className="users-filter">
-        <label>
-          {t('users.search')}
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('users.searchHint')} />
-        </label>
-      </div>
+      <TableSearch view={view} />
 
       {locations.length > 1 && (
         <div className="users-filter">
@@ -303,19 +305,19 @@ function UsersManager({ onError }) {
         <table className="device-types-table">
           <thead>
             <tr>
-              <th>{t('login.username')}</th>
-              <th>{t('users.fullName')}</th>
-              <th>{t('users.email')}</th>
-              <th>{t('users.role')}</th>
-              <th>{t('common.location')}</th>
-              <th>{t('users.teams')}</th>
-              <th>{t('users.status')}</th>
-              <th>{t('users.lastLogin')}</th>
+              <SortTh view={view} col="username">{t('login.username')}</SortTh>
+              <SortTh view={view} col="name">{t('users.fullName')}</SortTh>
+              <SortTh view={view} col="email">{t('users.email')}</SortTh>
+              <SortTh view={view} col="role">{t('users.role')}</SortTh>
+              <SortTh view={view} col="location">{t('common.location')}</SortTh>
+              <SortTh view={view} col="teams">{t('users.teams')}</SortTh>
+              <SortTh view={view} col="status">{t('users.status')}</SortTh>
+              <SortTh view={view} col="login">{t('users.lastLogin')}</SortTh>
               <th>{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
-            {shownUsers.map((u) => (
+            {view.rows.map((u) => (
               <tr key={u.id} className={u.active === false ? 'user-disabled' : undefined}>
                 <td>{u.username}</td>
                 <td>{u.full_name || '—'}</td>

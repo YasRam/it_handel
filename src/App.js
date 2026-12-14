@@ -180,18 +180,22 @@ function App() {
     return <LoadingState />;
   }
 
+  // Side menu, grouped: daily work, devices, places, administration.
   const navItems = [
-    { key: 'todos', label: t('nav.todos'), icon: 'todos' },
-    { key: 'tickets', label: t('nav.tickets'), icon: 'tickets', badge: ticketBadge },
-    { key: 'devices', label: t('nav.devices'), icon: 'devices' },
-    { key: 'maps', label: t('nav.maps'), icon: 'maps' },
-    (isAdmin || isProvider) && { key: 'device-types', label: t('nav.deviceTypes'), icon: 'types' },
-    { key: 'locations', label: t('nav.locations'), icon: 'locations' },
-    isAdmin && { key: 'users', label: t('nav.users'), icon: 'users' },
-    isAdmin && { key: 'activity', label: t('nav.activity'), icon: 'activity' },
-    { key: 'decommissioned', label: t('nav.decommissioned'), icon: 'archive' },
-    (isAdmin || isProvider) && { key: 'pending-requests', label: t('nav.pending'), icon: 'pending' },
+    { key: 'todos', label: t('nav.todos'), icon: 'todos', group: 'work' },
+    { key: 'tickets', label: t('nav.tickets'), icon: 'tickets', badge: ticketBadge, group: 'work' },
+    { key: 'devices', label: t('nav.devices'), icon: 'devices', group: 'assets' },
+    (isAdmin || isProvider) && { key: 'device-types', label: t('nav.deviceTypes'), icon: 'types', group: 'assets' },
+    { key: 'decommissioned', label: t('nav.decommissioned'), icon: 'archive', group: 'assets' },
+    (isAdmin || isProvider) && { key: 'pending-requests', label: t('nav.pending'), icon: 'pending', group: 'assets' },
+    { key: 'maps', label: t('nav.maps'), icon: 'maps', group: 'places' },
+    { key: 'locations', label: t('nav.locations'), icon: 'locations', group: 'places' },
+    isAdmin && { key: 'users', label: t('nav.users'), icon: 'users', group: 'admin' },
+    isAdmin && { key: 'activity', label: t('nav.activity'), icon: 'activity', group: 'admin' },
   ].filter(Boolean);
+  const navGroups = ['work', 'assets', 'places', 'admin']
+    .map((g) => ({ key: g, items: navItems.filter((i) => i.group === g) }))
+    .filter((g) => g.items.length);
   const current = navItems.find((i) => i.key === activeTab);
   const goTo = (key) => { setActiveTab(key); setMenuOpen(false); };
 
@@ -199,11 +203,14 @@ function App() {
     <div className="App app-shell" data-section={activeTab}>
       <aside id="app-sidebar" className={`sidebar${menuOpen ? ' is-open' : ''}`} aria-label={t('nav.label')}>
         <div className="sidebar-brand">
-          <span className="brand-mark" aria-hidden="true">IT</span>
+          <span className="brand-mark" aria-hidden="true">M</span>
           <span className="brand-name">{t('app.title')}</span>
         </div>
         <nav className="app-tabs side-nav" aria-label={t('nav.label')}>
-          {navItems.map((item) => (
+          {navGroups.map((group) => (
+            <div key={group.key} className="nav-group" role="group" aria-labelledby={`nav-group-${group.key}`}>
+              <div id={`nav-group-${group.key}`} className="nav-group-title">{t(`nav.group.${group.key}`)}</div>
+              {group.items.map((item) => (
             <button
               key={item.key}
               type="button"
@@ -216,6 +223,8 @@ function App() {
               <span className="tab-label">{item.label}</span>
               {item.badge > 0 && <span className="tab-badge">{item.badge}</span>}
             </button>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="sidebar-footer">

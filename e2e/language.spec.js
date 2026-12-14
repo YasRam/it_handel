@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const { login, openTab, TABS } = require('./helpers');
 
 // Words allowed to stay in Latin letters inside the Arabic UI (brands, file formats, data).
-const ALLOWED_LATIN = /^(TaskFlow|Excel|PDF|Word|zip|json|UPS|IP|DVR|NVR|Wi-Fi|PNG|JPEG|WebP|MB|English|admin|provider|user|viewer|Main|Office|Floor|npm|start|server|Ctrl|Shift|Z|GB|DDR4|SSD|HDD|e2e|x|map|Security|IT)$/i;
+const ALLOWED_LATIN = /^(Management|TaskFlow|Excel|PDF|Word|zip|json|UPS|IP|DVR|NVR|Wi-Fi|PNG|JPEG|WebP|MB|English|admin|provider|user|viewer|Main|Office|Floor|npm|start|server|Ctrl|Shift|Z|GB|DDR4|SSD|HDD|e2e|x|map|Security|IT|M)$/i;
 
 async function visibleText(page) {
   return page.evaluate(() => {

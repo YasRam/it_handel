@@ -1,4 +1,4 @@
-# TaskFlow – IT Asset & Task Management
+# Management – IT Asset & Task Management
 
 A full-stack app for managing IT devices across company locations, with a Kanban task board and a
 decommissioning workflow.

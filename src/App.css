@@ -1736,3 +1736,61 @@ body, [dir='rtl'] body, .App, [dir='rtl'] .App { font-family: var(--font); color
 .login-card .add-btn { background: #1f6fd1; box-shadow: none; border-radius: 10px; }
 .login-card .add-btn:hover:not(:disabled) { background: #185cb0; box-shadow: none; transform: none; }
 .login-card .lang-switch button.active { background: var(--ink); }
+
+/* Task card: move to the previous/next column, named so the button says where the task goes. */
+.todo-actions { flex-wrap: wrap; justify-content: flex-end; }
+.todo-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 30px;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--c, #6247d8) 25%, #fff);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c, #6247d8) 7%, #fff);
+  color: color-mix(in srgb, var(--c, #6247d8) 80%, #000);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.todo-move:hover { background: color-mix(in srgb, var(--c, #6247d8) 14%, #fff); }
+.todo-move:focus-visible { outline: 2px solid var(--c, #6247d8); outline-offset: 1px; }
+[dir='rtl'] .todo-move svg { transform: scaleX(-1); }
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-group + .nav-group { margin-top: 0.75rem; }
+.nav-group-title { padding: 0 0.5rem 0.25rem; color: var(--mute); font-size: 0.75rem; font-weight: 600; }
+
+/* Sortable headers and the search box above tables. */
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.sort-btn:hover { color: var(--ink, #172033); }
+.sort-btn:focus-visible { outline: 2px solid var(--c, #1f6fd1); outline-offset: 2px; border-radius: 4px; }
+.sort-ind { flex: none; fill: currentColor; }
+.sort-btn.is-active { color: color-mix(in srgb, var(--c, #1f6fd1) 80%, #000); }
+.table-search { display: flex; align-items: center; gap: 0.75rem; margin: 0.75rem 0; }
+.table-search input { flex: 0 1 320px; min-width: 0; }
+.table-search-count { color: var(--mute, #5b6478); font-size: 0.8125rem; }
+.app-shell .place-add-form input,
+.app-shell .place-edit-form input { flex: 1 1 160px; min-width: 0; }
+.app-shell .place-add-form .add-btn { flex: none; white-space: nowrap; }
+@media (max-width: 600px) {
+  .app-shell .place-add-form,
+  .app-shell .place-edit-form { flex-wrap: wrap; }
+  .app-shell .place-add-form .add-btn { width: 100%; }
+  .app-shell .todo-container select,
+  .app-shell .table-search input { width: 100%; flex-basis: 100%; }
+}

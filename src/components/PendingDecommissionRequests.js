@@ -1,11 +1,20 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchDecommissionRequests, approveDecommissionRequest, rejectDecommissionRequest } from '../api/deviceApi';
 import { useI18n, typeLabel } from '../i18n';
+import { useTableView, SortTh, TableSearch } from './TableTools';
 
 function PendingDecommissionRequests({ onError, onApproved }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const { t, lang } = useI18n();
+  const columns = useMemo(() => ({
+    device: (r) => [typeLabel(t, r.type), r.model, r.serial_number].filter(Boolean).join(' - '),
+    by: (r) => r.requested_by_name || r.requested_by,
+    condition: (r) => r.technical_condition,
+    reason: (r) => r.reason_for_decommissioning,
+    date: (r) => r.decommissioning_date,
+  }), [t]);
+  const view = useTableView(requests, columns);
 
   const load = useCallback(async () => {
     try {
@@ -55,19 +64,20 @@ function PendingDecommissionRequests({ onError, onApproved }) {
 
   return (
     <div className="pending-requests">
+      <TableSearch view={view} />
       <table className="device-types-table device-table">
         <thead>
           <tr>
-            <th>{t('decom.device')}</th>
-            <th>{t('decom.requestedBy')}</th>
-            <th>{t('decom.condition')}</th>
-            <th>{t('decom.reasonShort')}</th>
-            <th>{t('common.date')}</th>
+            <SortTh view={view} col="device">{t('decom.device')}</SortTh>
+            <SortTh view={view} col="by">{t('decom.requestedBy')}</SortTh>
+            <SortTh view={view} col="condition">{t('decom.condition')}</SortTh>
+            <SortTh view={view} col="reason">{t('decom.reasonShort')}</SortTh>
+            <SortTh view={view} col="date">{t('common.date')}</SortTh>
             <th>{t('common.actions')}</th>
           </tr>
         </thead>
         <tbody>
-          {requests.map((r) => (
+          {view.rows.map((r) => (
             <tr key={r.id}>
               <td>{[typeLabel(t, r.type), r.model, r.serial_number].filter(Boolean).join(' - ') || '—'}</td>
               <td>{r.requested_by_name || r.requested_by}</td>

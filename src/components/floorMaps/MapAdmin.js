@@ -2,14 +2,34 @@ import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import { fetchMapAccess } from '../../api/mapApi';
 
-/** Add a new map (place + drawing) or edit the name/floor of an existing one. */
-export function MapFormModal({ map, places, t, onSave, onClose }) {
-  const [f, setF] = useState({ place_id: places[0]?.id || '', name: map?.name || '', floor: map?.floor || '', file: null });
+/**
+ * Add a new map (location, place in it, drawing) or edit the name/floor of an existing one.
+ * The place can be one without a map yet, or a new one typed here.
+ */
+const NEW_PLACE = 'new';
+export function MapFormModal({ map, places, locations = [], t, onSave, onClose }) {
+  const firstLocation = locations[0]?.id || places[0]?.location_id || '';
+  const placesIn = (lid) => places.filter((p) => String(p.location_id) === String(lid));
+  const [f, setF] = useState(() => ({
+    location_id: firstLocation,
+    place_id: placesIn(firstLocation)[0]?.id || NEW_PLACE,
+    new_place: '',
+    name: map?.name || '',
+    floor: map?.floor || '',
+    file: null,
+  }));
   const set = (k) => (e) => { const v = k === 'file' ? e.target.files[0] : e.target.value; setF((p) => ({ ...p, [k]: v })); };
+  const setLocation = (e) => {
+    const lid = e.target.value;
+    setF((p) => ({ ...p, location_id: lid, place_id: placesIn(lid)[0]?.id || NEW_PLACE }));
+  };
+  const freePlaces = placesIn(f.location_id);
+  const isNew = f.place_id === NEW_PLACE;
   const submit = (e) => {
     e.preventDefault();
-    if (!map && (!f.place_id || !f.file)) return;
-    onSave(f);
+    if (map) return onSave(f);
+    if (!f.file || !f.location_id || (isNew ? !f.new_place.trim() : !f.place_id)) return undefined;
+    return onSave({ ...f, location_id: Number(f.location_id), new_place: isNew ? f.new_place.trim() : '' });
   };
   return (
     <Modal
@@ -24,13 +44,26 @@ export function MapFormModal({ map, places, t, onSave, onClose }) {
     >
       <form id="fm-map-form" className="fm-form" onSubmit={submit}>
         {!map && (
-          <label className="fm-wide">{t('maps.place')}
-            {places.length ? (
-              <select value={f.place_id} onChange={set('place_id')} required>
-                {places.map((p) => <option key={p.id} value={p.id}>{p.location_name ? `${p.location_name} — ` : ''}{p.name}</option>)}
-              </select>
-            ) : <span className="fm-muted">{t('maps.noFreePlaces')}</span>}
-          </label>
+          locations.length ? (
+            <>
+              <label>{t('common.location')}
+                <select value={f.location_id} onChange={setLocation} required>
+                  {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              </label>
+              <label>{t('maps.place')}
+                <select value={f.place_id} onChange={set('place_id')} required>
+                  {freePlaces.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  <option value={NEW_PLACE}>{t('maps.newPlace')}</option>
+                </select>
+              </label>
+              {isNew && (
+                <label className="fm-wide">{t('maps.newPlaceName')}
+                  <input value={f.new_place} onChange={set('new_place')} maxLength={100} required placeholder={t('maps.newPlaceHint')} />
+                </label>
+              )}
+            </>
+          ) : <p className="fm-wide fm-muted">{t('maps.noLocations')}</p>
         )}
         <label>{t('maps.mapName')}<input value={f.name} onChange={set('name')} placeholder={t('maps.mapNameHint')} maxLength={100} /></label>
         <label>{t('maps.floor')}<input value={f.floor} onChange={set('floor')} maxLength={50} /></label>

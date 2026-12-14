@@ -9,7 +9,7 @@ import { makeT, typeLabel, translateError } from '.';
 
 const placeholders = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 // Values that are the same in both languages on purpose.
-const SAME_IN_BOTH = new Set(['app.title', 'type.ups', 'type.dvr/nvr']);
+const SAME_IN_BOTH = new Set(['app.title', 'login.title', 'type.ups', 'type.dvr/nvr']);
 
 describe('translation dictionaries', () => {
   it('Arabic has every English key and nothing extra', () => {
