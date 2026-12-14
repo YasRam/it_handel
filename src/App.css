@@ -1794,3 +1794,19 @@ body, [dir='rtl'] body, .App, [dir='rtl'] .App { font-family: var(--font); color
   .app-shell .todo-container select,
   .app-shell .table-search input { width: 100%; flex-basis: 100%; }
 }
+
+/* Device types: add/edit form with extra fields. */
+.type-form { display: flex; flex-direction: column; gap: 0.75rem; margin: 0.5rem 0 1rem; padding: 1rem; border: 1px solid var(--line, #e2e7f0); border-radius: 14px; background: color-mix(in srgb, var(--c, #a86200) 4%, #fff); }
+.type-form h4 { margin: 0; }
+.type-form .form-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.type-form .form-row label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 180px; }
+.type-fields { margin: 0; padding: 0.75rem; border: 1px dashed #cfd6e3; border-radius: 12px; display: flex; flex-direction: column; gap: 0.5rem; }
+.type-fields legend { padding: 0 0.375rem; font-weight: 600; }
+.type-field-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; padding: 0.5rem; border-radius: 10px; background: #fff; border: 1px solid #eef1f6; }
+.type-field-row > label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 150px; }
+.type-field-row > label.type-field-check { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 0.375rem; min-height: 40px; }
+.type-field-actions { display: flex; gap: 0.25rem; }
+.type-order { white-space: nowrap; }
+.type-order .edit-btn { min-width: 32px; padding: 0.25rem 0.5rem; }
+.device-extra-fields { margin: 0 0 0.75rem; padding: 0.75rem; border: 1px dashed #cfd6e3; border-radius: 12px; }
+.device-extra-fields legend { padding: 0 0.375rem; font-weight: 600; }

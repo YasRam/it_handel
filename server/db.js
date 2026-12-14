@@ -399,6 +399,32 @@ const migrations = [
       CREATE INDEX idx_map_shapes_map ON map_shapes(map_id);
     `,
   },
+  {
+    // Device types: display names in Arabic and English, a manual order, and extra fields per type.
+    // A device's values for those fields are kept in device_specs under the field's key.
+    name: 'device_type_details',
+    sql: `
+      ALTER TABLE device_types ADD COLUMN name_ar TEXT;
+      ALTER TABLE device_types ADD COLUMN name_en TEXT;
+      ALTER TABLE device_types ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+      UPDATE device_types SET position = o.rn
+        FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY name) AS rn FROM device_types) o
+        WHERE device_types.id = o.id;
+
+      CREATE TABLE device_type_fields (
+        id SERIAL PRIMARY KEY,
+        type_id INTEGER NOT NULL REFERENCES device_types(id) ON DELETE CASCADE,
+        key TEXT NOT NULL,
+        label_ar TEXT,
+        label_en TEXT,
+        kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'number', 'date', 'select')),
+        options TEXT,
+        required BOOLEAN NOT NULL DEFAULT FALSE,
+        position INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (type_id, key)
+      );
+    `,
+  },
 ];
 
 // Categories decide what a device can have: main devices get specs and components,
