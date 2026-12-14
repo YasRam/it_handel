@@ -327,11 +327,10 @@ describe('Devices tab integration', () => {
     renderApp();
     await waitFor(() => expect(screen.getByPlaceholderText(/what needs to be done/i)).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: /device types/i }));
-    await waitFor(() => expect(screen.getByPlaceholderText(/e\.g\. laptop, projector, monitor/i)).toBeInTheDocument());
-
-    const typeInput = screen.getByPlaceholderText(/e\.g\. laptop, projector, monitor/i);
-    await userEvent.type(typeInput, 'projector');
-    await userEvent.click(screen.getByRole('button', { name: /add device type/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /add device type/i }));
+    await userEvent.type(screen.getByLabelText(/english name/i), 'Projector');
+    await userEvent.type(screen.getByLabelText(/arabic name/i), 'بروجيكتور');
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(createMock).toHaveBeenCalled());
   });

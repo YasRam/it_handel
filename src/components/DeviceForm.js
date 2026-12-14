@@ -1,6 +1,6 @@
 import React from 'react';
 import { DEVICE_STATUSES } from '../constants';
-import { useI18n, typeLabel } from '../i18n';
+import { useI18n, typeLabel, fieldLabel } from '../i18n';
 
 const emptyDevice = {
   type: '',
@@ -12,6 +12,7 @@ const emptyDevice = {
   place_id: '',
   purchase_date: '',
   notes: '',
+  specs: {},
 };
 
 function DeviceForm({ device, deviceTypes, locations = [], places = [], onSubmit, onCancel, submitLabel, placeRequired = true }) {
@@ -36,16 +37,23 @@ function DeviceForm({ device, deviceTypes, locations = [], places = [], onSubmit
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
+  const types = deviceTypes?.length ? deviceTypes : [];
+  // Extra fields defined on the chosen type; values live in form.specs (key -> value).
+  const typeFields = types.find((dt) => dt.name === form.type)?.fields || [];
+  const setSpec = (key) => (e) => {
+    const { value } = e.target;
+    setForm((prev) => ({ ...prev, specs: { ...(prev.specs || {}), [key]: value } }));
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.type.trim()) return;
-    const payload = { ...form };
+    const { specs, ...payload } = form;
     payload.place_id = form.place_id ? parseInt(form.place_id, 10) : null;
+    if (typeFields.length) payload.fields = Object.fromEntries(typeFields.map((f) => [f.key, (specs || {})[f.key] ?? '']));
     onSubmit(payload);
     if (!device?.id) setForm(emptyDevice);
   };
-
-  const types = deviceTypes?.length ? deviceTypes : [];
 
   return (
     <form onSubmit={handleSubmit} className="device-form">
@@ -110,6 +118,37 @@ function DeviceForm({ device, deviceTypes, locations = [], places = [], onSubmit
           </select>
         </label>
       </div>
+      {typeFields.length > 0 && (
+        <fieldset className="device-extra-fields">
+          <legend>{t('device.extraFields', { type: typeLabel(t, form.type) })}</legend>
+          <div className="form-row">
+            {typeFields.map((f) => {
+              const label = fieldLabel(t, f.key);
+              const value = (form.specs || {})[f.key] ?? '';
+              return (
+                <label key={f.key}>
+                  {label} {f.required && <span className="required">*</span>}
+                  {f.kind === 'select' ? (
+                    <select value={value} onChange={setSpec(f.key)} required={f.required}>
+                      <option value="">{t('device.choose')}</option>
+                      {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  ) : (
+                    <input
+                      type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : 'text'}
+                      step={f.kind === 'number' ? 'any' : undefined}
+                      value={value}
+                      onChange={setSpec(f.key)}
+                      required={f.required}
+                      maxLength={500}
+                    />
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
       <div className="form-row">
         <label>
           {t('device.purchaseDate')}

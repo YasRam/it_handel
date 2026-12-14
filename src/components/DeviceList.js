@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useI18n, typeLabel } from '../i18n';
+import { useI18n, typeLabel, fieldLabel, isTypeField } from '../i18n';
 import { useTableView, SortTh, TableSearch } from './TableTools';
 
 const DEVICE_STATUSES = ['active', 'inactive', 'maintenance'];
@@ -110,6 +110,9 @@ function DeviceList({ devices, onEdit, onDelete, onDecommission, onMovePlace, on
             <div><dt>{t('devices.serial')}</dt><dd>{device.serial_number || '—'}</dd></div>
             <div><dt>{t('devices.place')}</dt><dd>{device.place_name ? `${device.location_name || ''} — ${device.place_name}` : (device.location || '—')}</dd></div>
             <div><dt>{t('devices.purchase')}</dt><dd>{formatDate(device.purchase_date)}</dd></div>
+            {Object.entries(device.specs || {}).filter(([k]) => isTypeField(k)).map(([k, v]) => (
+              <div key={k}><dt>{fieldLabel(t, k)}</dt><dd>{v}</dd></div>
+            ))}
           </dl>
           <div className="device-actions" onClick={(e) => e.stopPropagation()}>
             {onEdit && (

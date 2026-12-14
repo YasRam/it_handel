@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Modal from './Modal';
 import { DeviceIcon } from './icons';
-import { typeLabel } from '../../i18n';
+import { typeLabel, fieldLabel } from '../../i18n';
 import { NET_TYPES, STATUSES, SPEC_SUGGESTIONS, allowedParents, networkSources } from './model';
 
 /** Edit form for the map-related details of a device. */
@@ -238,12 +238,18 @@ function DevicePanel({
         </section>
       )}
 
+      {d.category !== 'main' && d.specs?.length > 0 && (
+        <section className="fm-sec">
+          <h3>{t('maps.specs')}</h3>
+          <dl className="fm-kv">{d.specs.map((s, i) => <React.Fragment key={i}><dt>{fieldLabel(t, s.key)}</dt><dd>{s.value}</dd></React.Fragment>)}</dl>
+        </section>
+      )}
       {d.category === 'main' && (
         <>
           <section className="fm-sec">
             <h3>{t('maps.specs')}</h3>
             {d.specs?.length
-              ? <dl className="fm-kv">{d.specs.map((s, i) => <React.Fragment key={i}><dt>{s.key}</dt><dd>{s.value}</dd></React.Fragment>)}</dl>
+              ? <dl className="fm-kv">{d.specs.map((s, i) => <React.Fragment key={i}><dt>{fieldLabel(t, s.key)}</dt><dd>{s.value}</dd></React.Fragment>)}</dl>
               : <p className="fm-muted">{t('maps.noSpecs')}</p>}
           </section>
           <section className="fm-sec">
