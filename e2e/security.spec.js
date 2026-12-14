@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { login, openTab } = require('./helpers');
+const { login, openTab, openMap } = require('./helpers');
 
 const PLAN = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan.png'));
 
@@ -80,7 +80,7 @@ test.describe('security', () => {
     const dev = await page.request.post(`/api/maps/${map.id}/devices`, { data: { type: 'pc', label: payload, x: 0.2, y: 0.2 } });
     expect(dev.status()).toBe(201);
     await openTab(page, 'maps');
-    await page.locator('.fm-maps button', { hasText: map.name }).click();
+    await openMap(page, map.name);
     await page.locator('.fm-row-btn', { hasText: payload }).first().click();
     await expect(page.locator('.fm-dh h2')).toHaveText(payload);
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();

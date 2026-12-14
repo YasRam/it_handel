@@ -125,6 +125,70 @@ const readPosition = (v, field) => {
   return Math.round(n * 10000) / 10000;
 };
 
+/** True if `deviceId` is already somewhere above `startId` in the chain of links (so linking would loop). */
+async function isUpstreamOf(deviceId, startId) {
+  const seen = new Set();
+  let frontier = [startId];
+  while (frontier.length && seen.size < 5000) {
+    if (frontier.includes(deviceId)) return true;
+    frontier.forEach((id) => seen.add(id));
+    const marks = frontier.map(() => '?').join(',');
+    // eslint-disable-next-line no-await-in-loop
+    const rows = await db.all(`SELECT parent_id FROM device_links WHERE child_id IN (${marks})`, ...frontier);
+    frontier = rows.map((r) => r.parent_id).filter((id) => !seen.has(id));
+  }
+  return false;
+}
+
+// ---------- shapes drawn on a map ----------
+const SHAPE_KINDS = ['line', 'rect', 'label'];
+const MAX_SHAPES_PER_MAP = 2000;
+const frac = (v, name) => {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 1) throw badRequest(`${name} must be between 0 and 1`);
+  return Math.round(n * 10000) / 10000;
+};
+const COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+/** Validates a shape from the client. Coordinates are fractions of the map's width/height. */
+function readShape(b) {
+  const kind = b?.kind;
+  if (!SHAPE_KINDS.includes(kind)) throw badRequest('Unknown shape');
+  const color = b.color === undefined || b.color === null ? null : String(b.color);
+  if (color && !COLOR_RE.test(color)) throw badRequest('Invalid colour');
+  const width = b.width === undefined ? 2 : Number(b.width);
+  if (!Number.isFinite(width) || width < 0.5 || width > 20) throw badRequest('Invalid line width');
+  let data;
+  let label = null;
+  if (kind === 'line') {
+    if (!Array.isArray(b.points) || b.points.length < 2 || b.points.length > 200) throw badRequest('A line needs 2 to 200 points');
+    data = { points: b.points.map((p) => [frac(p?.[0], 'x'), frac(p?.[1], 'y')]), color, width };
+  } else if (kind === 'rect') {
+    const x = frac(b.x, 'x');
+    const y = frac(b.y, 'y');
+    const w = frac(b.w, 'w');
+    const h = frac(b.h, 'h');
+    if (x + w > 1.0001 || y + h > 1.0001 || w <= 0 || h <= 0) throw badRequest('Rectangle is outside the map');
+    data = { x, y, w, h, color, width };
+  } else {
+    label = cleanText(b.text, 'Text', 80);
+    if (!label) throw badRequest('Text is required');
+    const size = b.size === undefined ? 1 : Number(b.size);
+    if (!Number.isFinite(size) || size < 0.4 || size > 5) throw badRequest('Invalid text size');
+    data = { x: frac(b.x, 'x'), y: frac(b.y, 'y'), size, color };
+  }
+  return { kind, data, label };
+}
+
+const publicShape = (r) => ({ id: r.id, kind: r.kind, label: r.label, ...JSON.parse(r.data) });
+
+async function loadShape(req, map) {
+  const sid = toId(req.params.shapeId);
+  const row = sid && await db.get('SELECT * FROM map_shapes WHERE id = ? AND map_id = ?', sid, map.id);
+  if (!row) throw notFound('Shape not found');
+  return row;
+}
+
 // ---------- maps ----------
 router.get('/', async (req, res) => {
   const rows = await db.all(`
@@ -182,6 +246,33 @@ router.post('/import', requireRole('admin'), (req, res, next) => packageUpload.s
   }
 }));
 
+/** Finds room names (text drawn on maps) and map names across every map the user can see. */
+router.get('/find', async (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  if (q.length < 2) return res.json([]);
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const rows = await db.all(`
+    SELECT s.id AS shape_id, s.map_id, s.label, s.data, m.name AS map_name, l.name AS location_name
+    FROM map_shapes s JOIN floor_maps m ON s.map_id = m.id JOIN places p ON m.place_id = p.id JOIN locations l ON p.location_id = l.id
+    WHERE s.kind = 'label' AND LOWER(s.label) LIKE ?
+    ORDER BY l.name, m.name, s.label
+    LIMIT 50
+  `, like);
+  const allowed = new Map();
+  const out = [];
+  for (const r of rows) {
+    if (!allowed.has(r.map_id)) {
+      // eslint-disable-next-line no-await-in-loop
+      allowed.set(r.map_id, (await mapPermission(req.user, await selectMap.get(r.map_id))) !== 'none');
+    }
+    if (allowed.get(r.map_id)) {
+      const d = JSON.parse(r.data);
+      out.push({ shape_id: r.shape_id, map_id: r.map_id, label: r.label, map_name: r.map_name, location_name: r.location_name, x: d.x, y: d.y });
+    }
+  }
+  res.json(out);
+});
+
 router.get('/:id', async (req, res) => {
   const { map, permission } = await loadMap(req, 'view');
   const devices = await db.all(`${deviceSelect} WHERE d.place_id = ? ORDER BY d.type, d.id`, map.place_id);
@@ -204,7 +295,36 @@ router.get('/:id', async (req, res) => {
     locationDevices,
     components,
     otherMaps,
+    shapes: (await db.all('SELECT * FROM map_shapes WHERE map_id = ? ORDER BY id', map.id)).map(publicShape),
   });
+});
+
+router.post('/:id/shapes', async (req, res) => {
+  const { map } = await loadMap(req, 'edit');
+  const shape = readShape(req.body);
+  const { c } = await db.get('SELECT COUNT(*) AS c FROM map_shapes WHERE map_id = ?', map.id);
+  if (c >= MAX_SHAPES_PER_MAP) throw badRequest('This map has too many drawings');
+  const id = await db.insert('INSERT INTO map_shapes (map_id, kind, data, label, created_by) VALUES (?, ?, ?, ?, ?)',
+    map.id, shape.kind, JSON.stringify(shape.data), shape.label, req.user.id);
+  await logActivity(req.user.id, 'create', 'map_shape', id, map.location_id, { map: map.name, kind: shape.kind, label: shape.label });
+  res.status(201).json(publicShape(await db.get('SELECT * FROM map_shapes WHERE id = ?', id)));
+});
+
+router.patch('/:id/shapes/:shapeId', async (req, res) => {
+  const { map } = await loadMap(req, 'edit');
+  const row = await loadShape(req, map);
+  const shape = readShape({ ...publicShape(row), ...req.body, kind: row.kind });
+  await db.run('UPDATE map_shapes SET data = ?, label = ?, updated_at = now() WHERE id = ?', JSON.stringify(shape.data), shape.label, row.id);
+  await logActivity(req.user.id, 'update', 'map_shape', row.id, map.location_id, { map: map.name, kind: row.kind, label: shape.label });
+  res.json(publicShape(await db.get('SELECT * FROM map_shapes WHERE id = ?', row.id)));
+});
+
+router.delete('/:id/shapes/:shapeId', async (req, res) => {
+  const { map } = await loadMap(req, 'edit');
+  const row = await loadShape(req, map);
+  await db.run('DELETE FROM map_shapes WHERE id = ?', row.id);
+  await logActivity(req.user.id, 'delete', 'map_shape', row.id, map.location_id, { map: map.name, kind: row.kind, label: row.label });
+  res.json({ ok: true });
 });
 
 router.get('/:id/image', async (req, res) => {
@@ -409,12 +529,18 @@ router.patch('/:id/devices/:deviceId', async (req, res) => {
     if (!Array.isArray(b.parents) || b.parents.length > 100) throw badRequest('parents must be an array');
     parents = [...new Set(b.parents.map((p) => optionalId(p, 'parent')).filter(Boolean))];
     const category = b.type !== undefined ? await getDeviceTypeCategory(vals[sets.indexOf('type = ?')]) : existing.category;
-    if (parents.length && category !== 'dependent') throw badRequest('Only dependent devices can be linked to other devices');
+    if (parents.length && !['dependent', 'network'].includes(category)) {
+      throw badRequest('Only dependent and network devices can be linked to other devices');
+    }
     for (const pid of parents) {
       if (pid === existing.id) throw badRequest('A device cannot depend on itself');
       // eslint-disable-next-line no-await-in-loop
       const p = await sameLocationDevice(pid, map.location_id, 'Linked device');
+      // A network device (e.g. an internet point) is fed by another network device (a switch), possibly on another floor.
+      if (category === 'network' && p.category !== 'network') throw badRequest('A network device can only be connected to another network device');
       if (!['main', 'network'].includes(p.category)) throw badRequest('Devices can only depend on main or network devices');
+      // eslint-disable-next-line no-await-in-loop
+      if (await isUpstreamOf(existing.id, pid)) throw badRequest('This link would make a loop');
     }
   }
 
@@ -437,7 +563,7 @@ router.patch('/:id/devices/:deviceId', async (req, res) => {
     // A device that is no longer "main" cannot keep components installed.
     const now = await getDevice(existing.id);
     if (now.category !== 'main') await db.run('UPDATE components SET device_id = NULL WHERE device_id = ?', existing.id);
-    if (now.category !== 'dependent') await db.run('DELETE FROM device_links WHERE child_id = ?', existing.id);
+    if (!['dependent', 'network'].includes(now.category)) await db.run('DELETE FROM device_links WHERE child_id = ?', existing.id);
   });
   await logActivity(req.user.id, 'update', 'device', existing.id, map.location_id, { map: map.name });
   res.json(await fullDevice(existing.id));

@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { login, openTab, watchErrors } = require('./helpers');
+const { login, openTab, watchErrors, openMap: openMapByName } = require('./helpers');
 
 const PLAN = path.join(__dirname, 'fixtures', 'plan.png');
 const MAP_NAME = 'E2E Ground floor';
@@ -29,7 +29,7 @@ async function openMap(page) {
     await page.locator('.fm-modal-footer .add-btn').click();
   }
   await expect(page.locator('.fm-modal')).toHaveCount(0);
-  await page.locator('.fm-maps button', { hasText: MAP_NAME }).click();
+  await openMapByName(page, MAP_NAME);
   await expect.poll(() => page.locator('.fm-canvas img').evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
 }
 
@@ -178,10 +178,29 @@ test('admin imports a maps package (.zip) from the UI', async ({ page }) => {
   await openTab(page, 'maps');
   await page.locator('.fm-import input[type="file"]').setInputFiles({ name: 'maps.zip', mimeType: 'application/zip', buffer });
   await expect(page.locator('.fm-toast')).toContainText('Imported 1 map(s) and 2 device(s)');
-  await page.locator('.fm-maps button', { hasText: 'Imported floor' }).click();
+  await openMapByName(page, 'Imported floor');
   await expect(page.locator('.fm-pin')).toHaveCount(2);
 
   // Importing the same package again skips the existing map.
   await page.locator('.fm-import input[type="file"]').setInputFiles({ name: 'maps.zip', mimeType: 'application/zip', buffer });
   await expect(page.locator('.fm-toast')).toContainText('1 existing map(s) skipped');
+});
+
+test('draw a room name on the map and find it from the search box', async ({ page }) => {
+  const watch = watchErrors(page);
+  await login(page, 'admin');
+  await openMap(page);
+  const room = `Room ${Date.now() % 100000}`;
+  await page.locator('.fm-bar button[aria-pressed]', { hasText: /^(Draw|رسم)$/ }).click();
+  await page.locator('.fm-drawbar .fm-seg button').nth(3).click(); // Text
+  await clickMapAt(page, 0.4, 0.4);
+  await page.locator('#fm-label-form input').first().fill(room);
+  await page.locator('.fm-modal-footer .add-btn').click();
+  await expect(page.locator('.fm-shapes text', { hasText: room })).toBeVisible();
+  await page.locator('.fm-drawbar .add-btn').click();
+
+  await page.locator('.fm-find input').fill(room);
+  await page.locator('.fm-found button', { hasText: room }).click();
+  await expect(page.locator('.fm-shape.is-focus text', { hasText: room })).toBeVisible();
+  watch.check();
 });

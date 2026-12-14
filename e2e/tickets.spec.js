@@ -2,7 +2,7 @@
 // and rates; internal notes stay hidden; the bell shows notifications; knowledge base, reports and settings open.
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { login, watchErrors, openTab, openMenu } = require('./helpers');
+const { login, watchErrors, openTab, openMenu, openMap } = require('./helpers');
 
 // Screenshots for a quick visual check (outside test-results, which Playwright clears on every run).
 const shot = (name) => path.join(require('os').tmpdir(), 'it-handel-screens', `${name}.png`);

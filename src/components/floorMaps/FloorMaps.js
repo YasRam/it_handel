@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useI18n, typeLabel } from '../../i18n';
 import {
   fetchMaps, fetchMap, fetchMapImageUrl, createMap, importMapsPackage, updateMap, deleteMap, saveMapAccess,
+  createShape, updateShape, deleteShape, findOnMaps,
   savePositions, createMapDevice, updateMapDevice, createComponent, updateComponent, deleteComponent,
 } from '../../api/mapApi';
 import { fetchDeviceTypes } from '../../api/deviceTypeApi';
@@ -11,12 +12,13 @@ import { fetchLocations } from '../../api/locationApi';
 import { deleteDevice } from '../../api/deviceApi';
 import MapStage from './MapStage';
 import DevicePanel, { DeviceEditModal } from './DevicePanel';
-import { MapFormModal, AccessModal, MoveToMapModal, ConfirmModal } from './MapAdmin';
+import { MapFormModal, AccessModal, MoveToMapModal, ConfirmModal, LabelModal } from './MapAdmin';
 import { DeviceIcon } from './icons';
 import { displayNames, relatedIds, matches, clamp01, round4 } from './model';
 import './FloorMaps.css';
 
 const MAP_KEY = 'fm.map';
+const DRAW_COLORS = ['#1f6fd1', '#c9362f', '#08795f', '#a86200', '#6247d8', '#172033'];
 
 function FloorMaps({ onError, onTickets }) {
   const { t, lang, dir } = useI18n();
@@ -39,6 +41,14 @@ function FloorMaps({ onError, onTickets }) {
   const [tab, setTab] = useState('devices');
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
+  const [drawTool, setDrawTool] = useState(null); // null = normal; 'select' | 'line' | 'rect' | 'label' while drawing
+  const [drawColor, setDrawColor] = useState(DRAW_COLORS[0]);
+  const [shapeSel, setShapeSel] = useState(null);
+  const [focus, setFocus] = useState(null); // { x, y, shapeId } to zoom to
+  const [pendingFocus, setPendingFocus] = useState(null); // focus to apply once another map has loaded
+  const [findQ, setFindQ] = useState('');
+  const [found, setFound] = useState([]);
+  const [building, setBuilding] = useState('');
 
   const fail = useCallback((e) => onError?.(e.message || String(e)), [onError]);
   const say = (msg) => {
@@ -82,6 +92,8 @@ function FloorMaps({ onError, onTickets }) {
     let url = null;
     let cancelled = false;
     setHiddenTypes(new Set());
+    setShapeSel(null);
+    setFocus(null);
     loadMap(mapId, !!placing);
     fetchMapImageUrl(mapId).then((u) => {
       if (cancelled) { URL.revokeObjectURL(u); return; }
@@ -102,6 +114,69 @@ function FloorMaps({ onError, onTickets }) {
   const related = useMemo(() => relatedIds(one, devices), [one, devices]);
   const dimmed = useMemo(() => new Set(query ? devices.filter((d) => !selected.has(d.id) && !matches(d, names[d.id], query, t)).map((d) => d.id) : []), [query, devices, names, selected, t]);
   const typeCounts = useMemo(() => devices.reduce((acc, d) => ({ ...acc, [d.type]: (acc[d.type] || 0) + 1 }), {}), [devices]);
+  const shapes = useMemo(() => data?.shapes || [], [data]);
+  const buildings = useMemo(() => [...new Set((maps || []).map((m) => m.location_name))], [maps]);
+  const currentBuilding = building || map?.location_name || buildings[0] || '';
+  const buildingMaps = (maps || [])
+    .filter((m) => m.location_name === currentBuilding)
+    .sort((a, b) => String(a.floor ?? '').localeCompare(String(b.floor ?? ''), undefined, { numeric: true }) || a.name.localeCompare(b.name));
+
+  // Once the map picked from search results has loaded, zoom to the room.
+  useEffect(() => {
+    if (pendingFocus && data?.map?.id === pendingFocus.mapId) {
+      setFocus({ ...pendingFocus, key: Date.now() });
+      setPendingFocus(null);
+    }
+  }, [data, pendingFocus]);
+
+  // Room search across all maps (debounced).
+  useEffect(() => {
+    const q = findQ.trim();
+    if (q.length < 2) { setFound([]); return undefined; }
+    const timer = setTimeout(() => { findOnMaps(q).then(setFound).catch(() => setFound([])); }, 250);
+    return () => clearTimeout(timer);
+  }, [findQ]);
+
+  const goToFound = (r) => {
+    setFindQ('');
+    setFound([]);
+    setBuilding(r.location_name);
+    const target = { x: r.x, y: r.y, shapeId: r.shape_id, mapId: r.map_id };
+    if (r.map_id === mapId) setFocus({ ...target, key: Date.now() });
+    else { setPendingFocus(target); setMapId(r.map_id); }
+  };
+
+  const setShapes = (fn) => setData((prev) => prev && ({ ...prev, shapes: fn(prev.shapes || []) }));
+  const addShape = async (shape) => {
+    if (shape.kind === 'label') { setModal({ kind: 'label', shape }); return; }
+    try {
+      const created = await createShape(map.id, shape);
+      setShapes((list) => [...list, created]);
+    } catch (e) { fail(e); }
+  };
+  const saveLabel = async (text, size) => {
+    const { shape } = modal;
+    try {
+      if (shape.id) {
+        const saved = await updateShape(map.id, shape.id, { text, size });
+        setShapes((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+      } else {
+        const created = await createShape(map.id, { ...shape, text, size });
+        setShapes((list) => [...list, created]);
+      }
+      setModal(null);
+    } catch (e) { fail(e); }
+  };
+  const removeShape = async (id) => {
+    try {
+      await deleteShape(map.id, id);
+      setShapes((list) => list.filter((x) => x.id !== id));
+      setShapeSel(null);
+    } catch (e) { fail(e); }
+  };
+  const selectedShapeObj = shapes.find((x) => x.id === shapeSel) || null;
+
+  const showOnly = (type) => setHiddenTypes(new Set(Object.keys(typeCounts).filter((x) => x !== type)));
 
   const patchDevices = (changes) => setData((prev) => prev && ({
     ...prev,
@@ -330,6 +405,7 @@ function FloorMaps({ onError, onTickets }) {
           .map((d) => ({ device_id: d.id, x: round4(clamp01(d.map_x + dx * step)), y: round4(clamp01(d.map_y + dy * step)) }));
         if (positions.length) move(positions, !e.repeat);
       }
+      if (e.key === 'Delete' && drawTool && shapeSel && canEdit) { removeShape(shapeSel); return; }
       if ((e.key === 'Delete') && selected.size && canEdit && isAdmin) {
         setModal({ kind: 'confirmDelete', ids: [...selected] });
       }
@@ -348,8 +424,38 @@ function FloorMaps({ onError, onTickets }) {
   return (
     <div className="fm" dir={dir}>
       <div className="fm-top">
+        <div className="fm-pick">
+          {buildings.length > 1 && (
+            <label className="fm-building">{t('maps.building')}
+              <select value={currentBuilding} onChange={(e) => setBuilding(e.target.value)}>
+                {buildings.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="fm-find">
+            <input
+              type="search"
+              value={findQ}
+              onChange={(e) => setFindQ(e.target.value)}
+              placeholder={t('maps.findRoom')}
+              aria-label={t('maps.findRoom')}
+            />
+            {found.length > 0 && (
+              <ul className="fm-found" role="listbox" aria-label={t('maps.findRoom')}>
+                {found.map((r) => (
+                  <li key={r.shape_id}>
+                    <button type="button" onClick={() => goToFound(r)}>
+                      <strong>{r.label}</strong><small>{r.location_name} · {r.map_name}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {findQ.trim().length >= 2 && !found.length && <span className="fm-found-none">{t('maps.findNone')}</span>}
+          </div>
+        </div>
         <nav className="fm-maps" aria-label={t('maps.title')}>
-          {maps.map((m) => (
+          {buildingMaps.map((m) => (
             <button key={m.id} type="button" aria-current={m.id === mapId} onClick={() => { setPlacing(null); setMapId(m.id); }}>
               {m.name} <small>{m.device_count}</small>
             </button>
@@ -378,6 +484,11 @@ function FloorMaps({ onError, onTickets }) {
             <button type="button" className="cancel-btn" aria-pressed={showLabels} onClick={() => setShowLabels((v) => !v)}>{t('maps.labels')}</button>
             <label className="fm-range">{t('maps.iconSize')}<input type="range" min="0.6" max="1.8" step="0.1" value={iconScale} onChange={(e) => setIconScale(Number(e.target.value))} /></label>
             <button type="button" className="cancel-btn" disabled={!undo.length} onClick={doUndo} title="Ctrl+Z">{t('maps.undo')}</button>
+            {canEdit && (
+              <button type="button" className="cancel-btn" aria-pressed={!!drawTool} onClick={() => { setDrawTool((v) => (v ? null : 'line')); setShapeSel(null); setSelected(new Set()); }}>
+                {t('maps.draw')}
+              </button>
+            )}
             {canEdit && <button type="button" className="add-btn" onClick={() => setModal({ kind: 'device', device: { place_id: map.place_id, specs: [] } })}>+ {t('maps.addDevice')}</button>}
             <div className="fm-export" role="group" aria-label={t('maps.export')}>
               <span>{t('maps.export')}:</span>
@@ -392,6 +503,31 @@ function FloorMaps({ onError, onTickets }) {
             {isAdmin && <> · <button type="button" className="fm-link" onClick={() => setModal({ kind: 'access' })}>{t('maps.access')}</button></>}
             {isAdmin && <> · <button type="button" className="fm-link fm-danger" onClick={() => setModal({ kind: 'confirmMapDelete' })}>{t('maps.deleteMap')}</button></>}
           </p>
+
+          {drawTool && (
+            <div className="fm-drawbar" role="toolbar" aria-label={t('maps.draw')}>
+              <div className="fm-seg" role="group" aria-label={t('maps.drawTool')}>
+                {['select', 'line', 'rect', 'label'].map((tool) => (
+                  <button key={tool} type="button" aria-pressed={drawTool === tool} onClick={() => setDrawTool(tool)}>{t(`maps.tool.${tool}`)}</button>
+                ))}
+              </div>
+              <div className="fm-swatches" role="group" aria-label={t('maps.drawColor')}>
+                {DRAW_COLORS.map((c) => (
+                  <button key={c} type="button" className="fm-swatch" style={{ background: c }} aria-pressed={drawColor === c} aria-label={c} onClick={() => setDrawColor(c)} />
+                ))}
+              </div>
+              {selectedShapeObj && (
+                <>
+                  {selectedShapeObj.kind === 'label' && (
+                    <button type="button" className="cancel-btn" onClick={() => setModal({ kind: 'label', shape: selectedShapeObj })}>{t('maps.editText')}</button>
+                  )}
+                  <button type="button" className="cancel-btn fm-danger" onClick={() => removeShape(selectedShapeObj.id)}>{t('maps.deleteDrawing')}</button>
+                </>
+              )}
+              <span className="fm-muted fm-drawhint">{t(`maps.toolHint.${drawTool}`)}</span>
+              <button type="button" className="add-btn" onClick={() => { setDrawTool(null); setShapeSel(null); }}>{t('maps.doneDrawing')}</button>
+            </div>
+          )}
 
           <div className="fm-grid">
             <div className="fm-card fm-mapcard">
@@ -414,6 +550,13 @@ function FloorMaps({ onError, onTickets }) {
                   onMove={(changes) => move(changes)}
                   onPlace={place}
                   t={t}
+                  shapes={shapes}
+                  tool={drawTool}
+                  color={drawColor}
+                  selectedShape={shapeSel}
+                  onShapeSelect={setShapeSel}
+                  onShapeCreate={addShape}
+                  focus={focus}
                 />
                 {placing && (
                   <div className="fm-hint" role="status">
@@ -432,17 +575,37 @@ function FloorMaps({ onError, onTickets }) {
                 )}
               </div>
               <div className="fm-legend" aria-label={t('maps.legend')}>
-                {Object.keys(typeCounts).sort().map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    className={hiddenTypes.has(type) ? 'is-off' : ''}
-                    aria-pressed={!hiddenTypes.has(type)}
-                    onClick={() => setHiddenTypes((s) => { const n = new Set(s); if (n.has(type)) n.delete(type); else n.add(type); return n; })}
-                  >
-                    <DeviceIcon device={{ type }} />{typeLabel(t, type)} <span>{typeCounts[type]}</span>
-                  </button>
-                ))}
+                <div className="fm-legend-head">
+                  <span>{t('maps.legendHint')}</span>
+                  {hiddenTypes.size > 0 && <button type="button" className="fm-link" onClick={() => setHiddenTypes(new Set())}>{t('maps.showAll')}</button>}
+                </div>
+                {Object.keys(typeCounts).sort().map((type) => {
+                  const onMap = devices.filter((d) => d.type === type && d.map_x != null).map((d) => d.id);
+                  return (
+                    <div key={type} className={`fm-legend-item${hiddenTypes.has(type) ? ' is-off' : ''}`}>
+                      <button
+                        type="button"
+                        aria-pressed={!hiddenTypes.has(type)}
+                        title={t('maps.toggleType')}
+                        onClick={() => setHiddenTypes((s) => { const n = new Set(s); if (n.has(type)) n.delete(type); else n.add(type); return n; })}
+                      >
+                        <DeviceIcon device={{ type }} />{typeLabel(t, type)} <span>{typeCounts[type]}</span>
+                      </button>
+                      <button type="button" className="fm-legend-only" onClick={() => showOnly(type)} aria-label={t('maps.onlyTypeNamed', { name: typeLabel(t, type) })}>{t('maps.onlyType')}</button>
+                      {canEdit && onMap.length > 0 && (
+                        <button
+                          type="button"
+                          className="fm-legend-only fm-danger"
+                          onClick={() => setModal({ kind: 'confirmUnplaceType', type, ids: onMap })}
+                          aria-label={t('maps.removeTypeNamed', { name: typeLabel(t, type) })}
+                          title={t('maps.removeTypeNamed', { name: typeLabel(t, type) })}
+                        >
+                          {t('maps.removeType')}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <p className="fm-help">{t('maps.help')}</p>
             </div>
@@ -552,6 +715,19 @@ function FloorMaps({ onError, onTickets }) {
       )}
       {modal?.kind === 'confirmDelete' && (
         <ConfirmModal t={t} title={t('maps.deleteDevices', { n: modal.ids.length })} message={t('maps.deleteDevicesHint')} confirmLabel={t('common.delete')} onConfirm={() => removeDevices(modal.ids)} onClose={() => setModal(null)} />
+      )}
+      {modal?.kind === 'confirmUnplaceType' && (
+        <ConfirmModal
+          t={t}
+          title={t('maps.removeTypeNamed', { name: typeLabel(t, modal.type) })}
+          message={t('maps.removeTypeHint', { n: modal.ids.length })}
+          confirmLabel={t('maps.removeType')}
+          onClose={() => setModal(null)}
+          onConfirm={() => { unplace(modal.ids); setModal(null); }}
+        />
+      )}
+      {modal?.kind === 'label' && (
+        <LabelModal shape={modal.shape} t={t} onSave={saveLabel} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'confirmMapDelete' && (
         <ConfirmModal

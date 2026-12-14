@@ -13,7 +13,14 @@ export const NET_TYPES = ['cable', 'wifi', 'none'];
 export const STATUSES = ['active', 'inactive', 'maintenance'];
 export const SPEC_SUGGESTIONS = ['cpu', 'ram', 'storage', 'os', 'gpu'];
 
+// Network devices that feed others (an internet point or access point is fed by one of these).
+const UPLINK_TYPES = ['switch', 'router'];
+
 export function allowedParents(device, locationDevices) {
+  if (device.category === 'network') {
+    // Any floor of the same location: e.g. internet points wired to a switch in the network room.
+    return locationDevices.filter((d) => d.id !== device.id && d.category === 'network' && UPLINK_TYPES.includes(d.type));
+  }
   const preferred = PARENT_TYPES[device.type];
   return locationDevices.filter((d) => d.id !== device.id
     && (preferred ? preferred.includes(d.type) : d.category === 'main'));

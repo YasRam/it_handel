@@ -32,6 +32,10 @@ export const updateMapDevice = (id, deviceId, body) => call(`/maps/${id}/devices
 export const createComponent = (body) => call('/components', { method: 'POST', body, fallback: 'Failed to add component' });
 export const updateComponent = (id, body) => call(`/components/${id}`, { method: 'PATCH', body, fallback: 'Failed to save component' });
 export const deleteComponent = (id) => call(`/components/${id}`, { method: 'DELETE', fallback: 'Failed to delete component' });
+export const createShape = (mapId, body) => call(`/maps/${mapId}/shapes`, { method: 'POST', body, fallback: 'Failed to save drawing' });
+export const updateShape = (mapId, id, body) => call(`/maps/${mapId}/shapes/${id}`, { method: 'PATCH', body, fallback: 'Failed to save drawing' });
+export const deleteShape = (mapId, id) => call(`/maps/${mapId}/shapes/${id}`, { method: 'DELETE', fallback: 'Failed to delete drawing' });
+export const findOnMaps = (q) => call(`/maps/find?q=${encodeURIComponent(q)}`, { fallback: 'Search failed' });
 
 /** Loads the (access-checked) map drawing as an object URL usable in <img> and on canvases. */
 export async function fetchMapImageUrl(id) {
