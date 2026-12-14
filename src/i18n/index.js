@@ -46,10 +46,31 @@ export function I18nProvider({ children, initialLang }) {
 export const useI18n = () => useContext(I18nContext);
 
 /** Translated name of a device type, e.g. "printer & scanner" -> "طابعة وسكانر". */
+// Arabic/English names and extra-field labels saved on device types (filled when types are loaded).
+const typeNames = {};
+const fieldNames = {};
+export function registerDeviceTypes(types = []) {
+  types.forEach((dt) => {
+    typeNames[dt.name] = { ar: dt.name_ar, en: dt.name_en };
+    (dt.fields || []).forEach((f) => { fieldNames[f.key] = { ar: f.label_ar, en: f.label_en }; });
+  });
+}
+const pickName = (names, lang) => names && (names[lang] || names[lang === 'ar' ? 'en' : 'ar']);
+
 export function typeLabel(t, name) {
+  const saved = pickName(typeNames[name], t('lang.code'));
+  if (saved) return saved;
   const key = `type.${String(name || '').toLowerCase()}`;
   const s = t(key);
   return s === key ? name : s;
+}
+
+/** True for keys defined as an extra field on some device type (not free-form specs). */
+export const isTypeField = (key) => !!fieldNames[key];
+
+/** Label of a device's extra field (or the raw key for free-form specs). */
+export function fieldLabel(t, key) {
+  return pickName(fieldNames[key], t('lang.code')) || key;
 }
 
 /** Shows API error messages in the current language when a translation exists. */

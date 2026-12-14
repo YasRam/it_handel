@@ -4,6 +4,7 @@ const config = require('../config');
 const { badRequest, forbidden, notFound, toId, optionalId, cleanText } = require('../lib/http');
 const { canAccessLocation, canAccessDevice, deviceLocationId } = require('../lib/access');
 const { logActivity } = require('../lib/activity');
+const { fieldsOfType, readFieldValues, saveFieldValues } = require('../lib/typeFields');
 const { decommissionDevice } = require('../lib/decommission');
 const { requireAuth, requireRole, requireWriter } = require('../middleware/auth');
 
@@ -20,7 +21,16 @@ const deviceWithPlace = `
   LEFT JOIN places p ON d.place_id = p.id
   LEFT JOIN locations l ON p.location_id = l.id
 `;
-const getDevice = async (id) => await db.get(`${deviceWithPlace} WHERE d.id = ?`, id);
+/** Adds `specs` ({ key: value }) to each device: the values of its type's extra fields and other specs. */
+async function withSpecs(devices) {
+  if (!devices.length) return devices;
+  const ids = devices.map((d) => d.id);
+  const rows = await db.all(`SELECT device_id, key, value FROM device_specs WHERE device_id IN (${ids.map(() => '?').join(',')}) ORDER BY position, id`, ...ids);
+  const by = {};
+  rows.forEach((r) => { (by[r.device_id] ||= {})[r.key] = r.value; });
+  return devices.map((d) => ({ ...d, specs: by[d.id] || {} }));
+}
+const getDevice = async (id) => (await withSpecs([await db.get(`${deviceWithPlace} WHERE d.id = ?`, id)]))[0];
 const getRawDevice = async (id) => await db.get('SELECT * FROM devices WHERE id = ?', id);
 
 /** Reads and validates the editable device fields from a body. Missing fields stay undefined. */
@@ -68,7 +78,7 @@ router.get('/', async (req, res) => {
       ? await db.all(`${deviceWithPlace} WHERE p.location_id = ? AND d.place_id = ? ORDER BY d.id`, myLoc, placeId)
       : await db.all(`${deviceWithPlace} WHERE p.location_id = ? ORDER BY d.id`, myLoc);
   }
-  res.json(devices);
+  res.json(await withSpecs(devices));
 });
 
 router.get('/:id', async (req, res) => {
@@ -83,12 +93,17 @@ router.post('/', requireWriter, async (req, res) => {
   if (placeId) await resolvePlace(req.user, placeId);
   else if (req.user.role !== 'admin') throw badRequest('Place is required');
   const status = DEVICE_STATUSES.includes(f.status) ? f.status : 'active';
+  const values = readFieldValues(await fieldsOfType(f.type), req.body?.fields);
 
-  const lastInsertRowid = await db.insert(`
-    INSERT INTO devices (type, model, serial_number, "user", status, location, purchase_date, notes, place_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `, f.type, f.model ?? null, f.serial_number ?? null, f.user ?? null, status,
-    f.location ?? null, f.purchase_date ?? null, f.notes ?? null, placeId);
+  const lastInsertRowid = await db.tx(async () => {
+    const newId = await db.insert(`
+      INSERT INTO devices (type, model, serial_number, "user", status, location, purchase_date, notes, place_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, f.type, f.model ?? null, f.serial_number ?? null, f.user ?? null, status,
+      f.location ?? null, f.purchase_date ?? null, f.notes ?? null, placeId);
+    await saveFieldValues(newId, values);
+    return newId;
+  });
 
   const device = await getDevice(lastInsertRowid);
   await logActivity(req.user.id, 'create', 'device', device.id, device.location_id, { type: device.type });
@@ -108,13 +123,18 @@ router.put('/:id', requireWriter, async (req, res) => {
     else if (req.user.role !== 'admin') throw badRequest('Place is required');
   }
   const keep = (key) => (f[key] !== undefined ? f[key] : existing[key]);
+  // Only the extra fields that were sent are checked and saved; a type change re-checks required ones.
+  const values = readFieldValues(await fieldsOfType(type), req.body?.fields, { partial: type === existing.type });
 
-  await db.run(`
-    UPDATE devices SET type = ?, model = ?, serial_number = ?, "user" = ?, status = ?,
-      location = ?, purchase_date = ?, notes = ?, place_id = ? WHERE id = ?
-  `, type, keep('model'), keep('serial_number'), keep('user'),
-    DEVICE_STATUSES.includes(f.status) ? f.status : existing.status,
-    keep('location'), keep('purchase_date'), keep('notes'), placeId, existing.id);
+  await db.tx(async () => {
+    await db.run(`
+      UPDATE devices SET type = ?, model = ?, serial_number = ?, "user" = ?, status = ?,
+        location = ?, purchase_date = ?, notes = ?, place_id = ? WHERE id = ?
+    `, type, keep('model'), keep('serial_number'), keep('user'),
+      DEVICE_STATUSES.includes(f.status) ? f.status : existing.status,
+      keep('location'), keep('purchase_date'), keep('notes'), placeId, existing.id);
+    await saveFieldValues(existing.id, values);
+  });
 
   const device = await getDevice(existing.id);
   await logActivity(req.user.id, 'update', 'device', existing.id, device.location_id);
