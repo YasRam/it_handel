@@ -6,7 +6,7 @@ import {
   savePositions, createMapDevice, updateMapDevice, createComponent, updateComponent, deleteComponent,
 } from '../../api/mapApi';
 import { fetchDeviceTypes } from '../../api/deviceTypeApi';
-import { fetchAllPlaces, fetchPlaces } from '../../api/placeApi';
+import { fetchAllPlaces, fetchPlaces, createPlace } from '../../api/placeApi';
 import { fetchLocations } from '../../api/locationApi';
 import { deleteDevice } from '../../api/deviceApi';
 import MapStage from './MapStage';
@@ -243,7 +243,11 @@ function FloorMaps({ onError, onTickets }) {
       ]);
       const locName = Object.fromEntries(locations.map((l) => [l.id, l.name]));
       const used = new Set((maps || []).map((m) => m.place_id));
-      setModal({ kind: 'mapForm', places: places.filter((p) => !used.has(p.id)).map((p) => ({ ...p, location_name: locName[p.location_id] })) });
+      setModal({
+        kind: 'mapForm',
+        places: places.filter((p) => !used.has(p.id)).map((p) => ({ ...p, location_name: locName[p.location_id] })),
+        locations: isAdmin ? locations : locations.filter((l) => l.id === user?.location_id),
+      });
     } catch (e) { fail(e); }
   };
 
@@ -254,8 +258,10 @@ function FloorMaps({ onError, onTickets }) {
         await updateMap(modal.map.id, { name: f.name, floor: f.floor });
         await Promise.all([loadMaps(modal.map.id), loadMap(modal.map.id, true)]);
       } else {
+        // A new place typed in the form is created first, then the map is added to it.
+        const placeId = f.new_place ? (await createPlace(f.location_id, f.new_place)).id : f.place_id;
         const form = new FormData();
-        form.append('place_id', f.place_id);
+        form.append('place_id', placeId);
         if (f.name) form.append('name', f.name);
         if (f.floor) form.append('floor', f.floor);
         form.append('image', f.file);
@@ -513,7 +519,7 @@ function FloorMaps({ onError, onTickets }) {
         <DeviceEditModal device={modal.device} types={types} locationDevices={data.locationDevices} names={names} t={t} onSave={(body) => saveDevice(modal.device, body)} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'mapForm' && (
-        <MapFormModal map={modal.map} places={modal.places} t={t} onSave={saveMap} onClose={() => setModal(null)} />
+        <MapFormModal map={modal.map} places={modal.places} locations={modal.locations || []} t={t} onSave={saveMap} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'access' && (
         <AccessModal

@@ -74,20 +74,24 @@ function TodoItem({ todo, onMove, onDelete, columnIndex, columns, isAdmin, isPro
             <button
               type="button"
               onClick={() => onMove(todo.id, columns[columnIndex - 1].key)}
-              className="move-btn"
+              className="todo-move is-back"
+              title={t('todo.moveTo', { name: columns[columnIndex - 1].title })}
               aria-label={t('todo.moveTo', { name: columns[columnIndex - 1].title })}
             >
-              ←
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              <span>{columns[columnIndex - 1].title}</span>
             </button>
           )}
           {columnIndex < columns.length - 1 && (
             <button
               type="button"
               onClick={() => onMove(todo.id, columns[columnIndex + 1].key)}
-              className="move-btn"
+              className="todo-move is-next"
+              title={t('todo.moveTo', { name: columns[columnIndex + 1].title })}
               aria-label={t('todo.moveTo', { name: columns[columnIndex + 1].title })}
             >
-              →
+              <span>{columns[columnIndex + 1].title}</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
           )}
           <button
