@@ -282,9 +282,9 @@ function DevicePanel({
         </>
       )}
 
-      {d.category === 'dependent' && (
+      {(d.category === 'dependent' || d.category === 'network') && (
         <section className="fm-sec">
-          <h3>{t('maps.dependsOn')} ({parents.length})</h3>
+          <h3>{d.category === 'network' ? t('maps.uplink') : t('maps.dependsOn')} ({parents.length})</h3>
           <ul className="fm-list">
             {parents.map((id) => <li key={id}><DeviceIcon device={byId[id]} /><span className="fm-grow">{link(id)}</span>{canEdit && <button type="button" className="cancel-btn" onClick={() => onUnlink(d, id)}>{t('maps.unlink')}</button>}</li>)}
             {!parents.length && <li className="fm-muted">{t('maps.notLinked')}</li>}

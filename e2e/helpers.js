@@ -54,4 +54,23 @@ async function openTab(page, key) {
 
 const TABS = ['todos', 'tickets', 'devices', 'maps', 'device-types', 'locations', 'users', 'activity', 'decommissioned', 'pending-requests'];
 
-module.exports = { USERS, TABS, login, watchErrors, openTab, openMenu };
+/**
+ * Opens a floor map by name. Maps are listed per building, so switch buildings until its button shows.
+ */
+async function openMap(page, name) {
+  const chip = page.locator('.fm-maps button', { hasText: name });
+  const building = page.locator('.fm-building select');
+  await page.locator('.fm-maps').waitFor();
+  if (!(await chip.count()) && await building.count()) {
+    const options = await building.locator('option').evaluateAll((els) => els.map((o) => o.value));
+    for (const value of options) {
+      // eslint-disable-next-line no-await-in-loop
+      await building.selectOption(value);
+      // eslint-disable-next-line no-await-in-loop
+      if (await chip.count()) break;
+    }
+  }
+  await chip.click();
+}
+
+module.exports = { USERS, TABS, login, watchErrors, openTab, openMenu, openMap };
