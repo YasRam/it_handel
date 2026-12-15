@@ -41,3 +41,22 @@ export async function deleteUser(id) {
     throw new Error(err.error || 'Failed to delete user');
   }
 }
+
+async function sendJson(path, method, body, fallback) {
+  const res = await fetchWithAuth(`${API_URL}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || fallback);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+/** { roles: [...], screens: { screen: [actions] } } */
+export const fetchRoles = () => sendJson('/roles', 'GET', undefined, 'Failed to load roles');
+export const createRole = (role) => sendJson('/roles', 'POST', role, 'Failed to add role');
+export const updateRole = (id, role) => sendJson(`/roles/${id}`, 'PUT', role, 'Failed to save role');
+export const deleteRole = (id) => sendJson(`/roles/${id}`, 'DELETE', undefined, 'Failed to delete role');

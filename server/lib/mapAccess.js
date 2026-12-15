@@ -1,5 +1,6 @@
 const db = require('../db');
 const { canAccessLocation } = require('./access');
+const { can } = require('./permissions');
 
 const PERMISSIONS = ['none', 'view', 'edit'];
 const RANK = { none: 0, view: 1, edit: 2 };
@@ -25,8 +26,12 @@ async function mapPermission(user, map) {
   if (user.role === 'admin') return 'edit';
   const grant = await db.get('SELECT permission FROM floor_map_access WHERE map_id = ? AND user_id = ?', map.id, user.id);
   if (grant) {
-    // A viewer stays read-only even if someone granted "edit".
-    return user.role === 'viewer' && grant.permission === 'edit' ? 'view' : grant.permission;
+    // Someone whose roles never allow editing maps stays read-only even if granted "edit".
+    return grant.permission === 'edit' && !can(user, 'maps.edit') ? 'view' : grant.permission;
+  }
+  if (user.access) {
+    if (can(user, 'maps.edit', map.location_id)) return 'edit';
+    return can(user, 'maps.view', map.location_id) ? 'view' : 'none';
   }
   if (!canAccessLocation(user, map.location_id)) return 'none';
   return user.role === 'viewer' ? 'view' : 'edit';

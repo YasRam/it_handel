@@ -1,4 +1,5 @@
 const db = require('../db');
+const { can, locationsWith, inList } = require('./permissions');
 const mailer = require('./mailer');
 
 /**
@@ -20,7 +21,12 @@ const SOURCES = ['portal', 'staff', 'email', 'recurring'];
 const AUTO_CLOSE_DAYS = 7;
 const REOPEN_DAYS = 30;
 
-const isStaff = (user) => user?.role === 'admin' || user?.role === 'provider';
+// Support staff: admins, and roles allowed to manage tickets (rows from the users table: providers).
+const isStaff = (user) => user?.role === 'admin' || (user?.access ? can(user, 'tickets.manage') : user?.role === 'provider');
+// Read-only: may see tickets but not open or reply.
+const isReadOnly = (user) => (user?.access ? !can(user, 'tickets.create') && !isStaff(user) : user?.role === 'viewer');
+// Locations where the user sees every ticket (not just their own).
+const viewAllIn = (user) => (user?.access ? locationsWith(user, 'tickets.view') : (user?.role === 'viewer' && user.location_id ? [user.location_id] : []));
 const ticketNumber = (id) => `TK-${String(id).padStart(5, '0')}`;
 
 // Overdue: open, not paused, and past the response target (no reply yet) or the resolve target.
@@ -48,25 +54,23 @@ const getTicket = (id) => db.get(`${ticketSelect} WHERE t.id = ?`, id);
 /** SQL condition (and params) limiting a ticket list to what the user may see. */
 function visibilityFilter(user) {
   if (isStaff(user)) return { sql: 'TRUE', params: [] };
-  if (user.role === 'viewer') {
-    return user.location_id ? { sql: 't.location_id = ?', params: [user.location_id] } : { sql: 'FALSE', params: [] };
-  }
+  const loc = inList('t.location_id', viewAllIn(user) || []);
   return {
-    sql: '(t.requester_id = ? OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = ?))',
-    params: [user.id, user.id],
+    sql: `(${loc.sql} OR t.requester_id = ? OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = ?))`,
+    params: [...loc.params, user.id, user.id],
   };
 }
 
 async function canView(user, ticket) {
   if (!ticket) return false;
   if (isStaff(user)) return true;
-  if (user.role === 'viewer') return !!user.location_id && ticket.location_id === user.location_id;
+  if ((viewAllIn(user) || []).includes(ticket.location_id)) return true;
   if (ticket.requester_id === user.id) return true;
   return !!await db.get('SELECT 1 AS x FROM ticket_watchers WHERE ticket_id = ? AND user_id = ?', ticket.id, user.id);
 }
 
 /** Requester or a watching user (not a viewer) may reply, attach, close, reopen and rate. */
-const isParticipant = async (user, ticket) => user.role !== 'viewer' && (
+const isParticipant = async (user, ticket) => !isReadOnly(user) && (
   ticket.requester_id === user.id
   || !!await db.get('SELECT 1 AS x FROM ticket_watchers WHERE ticket_id = ? AND user_id = ?', ticket.id, user.id));
 
@@ -132,6 +136,6 @@ async function notify(userIds, ticket, kind, actorId, data = {}) {
 
 module.exports = {
   TYPES, PRIORITIES, STATUSES, OPEN_STATUSES, CATEGORIES, SOURCES, AUTO_CLOSE_DAYS, REOPEN_DAYS, OVERDUE_SQL,
-  isStaff, ticketNumber, ticketSelect, getTicket, visibilityFilter, canView, isParticipant,
+  isStaff, isReadOnly, ticketNumber, ticketSelect, getTicket, visibilityFilter, canView, isParticipant,
   applySla, recordEvent, triageRecipients, followers, notify,
 };

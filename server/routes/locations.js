@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { badRequest, notFound, toId, cleanText } = require('../lib/http');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -10,7 +10,7 @@ router.get('/', async (req, res) => {
   res.json(await db.all('SELECT id, name, created_at FROM locations ORDER BY name'));
 });
 
-router.post('/', requireRole('admin'), async (req, res) => {
+router.post('/', async (req, res) => {
   const name = cleanText(req.body?.name, 'Name', 100);
   if (!name) throw badRequest('Name is required');
   if (await db.get('SELECT id FROM locations WHERE LOWER(name) = ?', name.toLowerCase())) {
@@ -20,7 +20,7 @@ router.post('/', requireRole('admin'), async (req, res) => {
   res.status(201).json(await db.get('SELECT * FROM locations WHERE id = ?', lastInsertRowid));
 });
 
-router.patch('/:id', requireRole('admin'), async (req, res) => {
+router.patch('/:id', async (req, res) => {
   const id = toId(req.params.id);
   const name = cleanText(req.body?.name, 'Name', 100);
   if (!name) throw badRequest('Name is required');
@@ -35,7 +35,7 @@ router.patch('/:id', requireRole('admin'), async (req, res) => {
 // Places, their maps and the location's component inventory go with it (ON DELETE CASCADE).
 const deleteLocation = async (id) => (await db.run('DELETE FROM locations WHERE id = ?', id)).changes;
 
-router.delete('/:id', requireRole('admin'), async (req, res) => {
+router.delete('/:id', async (req, res) => {
   const id = toId(req.params.id);
   if (!id) throw notFound('Location not found');
   const devices = (await db.get('SELECT COUNT(*) AS c FROM devices d JOIN places p ON d.place_id = p.id WHERE p.location_id = ?', id)).c;

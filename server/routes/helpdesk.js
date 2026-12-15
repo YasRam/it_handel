@@ -11,7 +11,8 @@ const T = require('../lib/tickets');
  */
 const router = express.Router();
 router.use(requireAuth);
-const staffOnly = requireRole('admin', 'provider');
+// Support staff: admins and roles that may manage tickets.
+const staffOnly = (req, res, next) => (T.isStaff(req.user) ? next() : res.status(403).json({ error: 'Insufficient permissions' }));
 const adminOnly = requireRole('admin');
 
 const idParam = (req) => {
