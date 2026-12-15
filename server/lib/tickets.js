@@ -1,6 +1,7 @@
 const db = require('../db');
 const { can, locationsWith, inList } = require('./permissions');
 const mailer = require('./mailer');
+const { pushTo: sendPushToUsers } = require('./notify');
 
 /**
  * Helpdesk rules shared by the ticket routes and the background jobs.
@@ -128,6 +129,7 @@ async function notify(userIds, ticket, kind, actorId, data = {}) {
     await db.run('INSERT INTO notifications (user_id, ticket_id, actor_id, kind, data) VALUES (?, ?, ?, ?, ?)',
       uid, ticket.id, actorId ?? null, kind, JSON.stringify(payload));
   }
+  await sendPushToUsers(ids, kind, { ...payload, ticket_id: ticket.id }).catch((err) => console.error('[push]', err.message));
   if (mailer.enabled()) {
     const users = await db.all(`SELECT id, email FROM users WHERE email IS NOT NULL AND id IN (${ids.map(() => '?').join(',')})`, ...ids);
     users.forEach((u) => mailer.sendTicketMail(u.email, kind, payload).catch((err) => console.error('[mail]', err.message)));

@@ -12,6 +12,8 @@ export function notificationText(n, t) {
     status: n.data?.status ? t(`tk.status.${n.data.status}`) : '',
     decision: n.data?.decision ? t(`tk.approval.${n.data.decision}`) : '',
     into: n.data?.into || '',
+    text: n.data?.text || '',
+    kind: n.data?.request_kind ? t(`req.kind.${n.data.request_kind}`) : '',
   };
   return t(`notif.${n.kind}`, vars);
 }
@@ -20,7 +22,7 @@ export function notificationText(n, t) {
  * Bell in the header: unread count, latest notifications, opens the ticket on click.
  * Calls onNew with the newest notification when new ones arrive (for a toast).
  */
-function NotificationBell({ onOpenTicket, onNew }) {
+function NotificationBell({ onOpenTicket, onOpenSection, onNew }) {
   const { t, lang } = useI18n();
   const [data, setData] = useState({ unread: 0, items: [] });
   const [open, setOpen] = useState(false);
@@ -58,6 +60,8 @@ function NotificationBell({ onOpenTicket, onNew }) {
       load();
     }
     if (n.ticket_id) onOpenTicket(n.ticket_id);
+    else if (n.kind === 'task_new') onOpenSection?.('todos');
+    else if (n.kind.startsWith('request')) onOpenSection?.('pending-requests');
   };
 
   return (

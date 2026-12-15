@@ -5,6 +5,7 @@ const { logActivity } = require('../lib/activity');
 const { requireAuth, requireWriter } = require('../middleware/auth');
 const { canAccessLocation } = require('../lib/access');
 const { locationsWith, inList } = require('../lib/permissions');
+const { notify } = require('../lib/notify');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -77,6 +78,7 @@ router.post('/', requireWriter, async (req, res) => {
 
   const lastInsertRowid = await db.insert('INSERT INTO todos (text, status, type, location_id, created_by) VALUES (?, ?, ?, ?, ?)', text, 'task', type, lid, myId);
   await logActivity(myId, 'create', 'todo', lastInsertRowid, lid, { text, type });
+  if (lid) await notify.task(lid, { id: lastInsertRowid, text, by: myId });
   res.status(201).json(await getTodo(lastInsertRowid));
 });
 

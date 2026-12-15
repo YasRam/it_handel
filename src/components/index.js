@@ -12,7 +12,7 @@ export { default as DeviceTypesManager } from './DeviceTypesManager';
 export { default as Login } from './Login';
 export { default as ChangePassword } from './ChangePassword';
 export { default as DecommissionedDevicesList } from './DecommissionedDevicesList';
-export { default as PendingDecommissionRequests } from './PendingDecommissionRequests';
+export { default as RequestsPage } from './RequestsPage';
 export { default as UsersManager } from './UsersManager';
 export { default as LocationsManager } from './LocationsManager';
 export { default as ActivityLog } from './ActivityLog';
