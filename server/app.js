@@ -8,6 +8,26 @@ const session = require('express-session');
 const config = require('./config');
 const db = require('./db');
 const { loadUser, blockUntilPasswordChanged } = require('./middleware/auth');
+const { screenGuard } = require('./lib/permissions');
+
+/** Floor maps: adding devices/drawings to a map or moving them is editing the map. */
+const mapAction = (req) => {
+  if (req.method === 'GET') return 'view';
+  if (req.method === 'POST' && (req.path === '/' || req.path === '/import')) return 'create';
+  if (req.method === 'DELETE' && /^\/\d+$/.test(req.path)) return 'delete';
+  return 'edit';
+};
+
+/**
+ * Tickets: everyone signed in may list theirs (the list is filtered); opening, replying, closing
+ * and rating are "create"; changing a ticket as support staff is "manage".
+ */
+const ticketAction = (req) => {
+  if (req.method === 'GET' || req.path === '/inbound-email') return null;
+  if (req.method === 'DELETE') return /^\/\d+$/.test(req.path) ? 'delete' : 'create';
+  if (req.method === 'PATCH' || /\/(merge|approval)$/.test(req.path)) return 'manage';
+  return 'create';
+};
 const { notFoundHandler, errorHandler } = require('./middleware/errors');
 
 const app = express();
@@ -58,16 +78,18 @@ app.use(blockUntilPasswordChanged);
 
 app.use('/api', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
-app.use('/api/locations', require('./routes/locations'));
-app.use('/api/places', require('./routes/places'));
+app.use('/api/roles', require('./routes/roles'));
+app.use('/api/locations', screenGuard('locations', { open: ['GET'] }), require('./routes/locations'));
+// Places belong to locations; adding one while adding a map is part of making the map.
+app.use('/api/places', screenGuard('locations', { open: ['GET'], actions: (req) => (req.method === 'POST' ? ['edit', 'maps.create'] : 'edit') }), require('./routes/places'));
 app.use('/api/activity', require('./routes/activity'));
-app.use('/api/todos', require('./routes/todos'));
-app.use('/api/device-types', require('./routes/deviceTypes'));
-app.use('/api/devices', require('./routes/devices'));
+app.use('/api/todos', screenGuard('todos'), require('./routes/todos'));
+app.use('/api/device-types', screenGuard('device_types', { open: ['GET'], actions: (req) => (req.method === 'PUT' ? 'edit' : undefined) }), require('./routes/deviceTypes'));
+app.use('/api/devices', screenGuard('devices'), require('./routes/devices'));
 app.use('/api', require('./routes/decommission'));
-app.use('/api/maps', require('./routes/maps'));
-app.use('/api/components', require('./routes/components'));
-app.use('/api/tickets', require('./routes/tickets'));
+app.use('/api/maps', screenGuard('maps', { actions: mapAction }), require('./routes/maps'));
+app.use('/api/components', screenGuard('maps', { actions: (req) => (req.method === 'GET' ? 'view' : 'edit') }), require('./routes/components'));
+app.use('/api/tickets', screenGuard('tickets', { actions: ticketAction }), require('./routes/tickets'));
 app.use('/api/helpdesk', require('./routes/helpdesk'));
 
 // Daily cron on serverless hosts (Vercel Cron sends "Authorization: Bearer <CRON_SECRET>").

@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { badRequest, forbidden, notFound, toId, optionalId, cleanText } = require('../lib/http');
 const { canAccessLocation } = require('../lib/access');
+const { can } = require('../lib/permissions');
 const { logActivity } = require('../lib/activity');
 const { selectMap, mapPermission, atLeast } = require('../lib/mapAccess');
 const { requireAuth, requireWriter } = require('../middleware/auth');
@@ -16,7 +17,9 @@ const KINDS = ['internal', 'external'];
 /** Best permission the user has on any map of the location, combined with the location rule. */
 async function locationPermission(user, locationId) {
   if (user.role === 'admin') return 'edit';
-  let best = canAccessLocation(user, locationId) ? (user.role === 'viewer' ? 'view' : 'edit') : 'none';
+  let best = 'none';
+  if (user.access) best = can(user, 'maps.edit', locationId) ? 'edit' : (can(user, 'maps.view', locationId) ? 'view' : 'none');
+  else if (canAccessLocation(user, locationId)) best = user.role === 'viewer' ? 'view' : 'edit';
   const maps = await db.all('SELECT m.id FROM floor_maps m JOIN places p ON m.place_id = p.id WHERE p.location_id = ?', locationId);
   for (const { id } of maps) {
     // eslint-disable-next-line no-await-in-loop

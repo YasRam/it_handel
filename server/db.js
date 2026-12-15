@@ -425,6 +425,27 @@ const migrations = [
       );
     `,
   },
+  {
+    // Roles made of separate permissions (screen + action), given to a user per location.
+    // `base` keeps the older behaviour of each part of the app (what a provider/user/viewer sees by default).
+    name: 'roles_and_location_access',
+    sql: `
+      CREATE TABLE roles (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        base TEXT NOT NULL CHECK (base IN ('provider', 'user', 'viewer')),
+        permissions TEXT NOT NULL DEFAULT '[]',
+        built_in BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE user_locations (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
+        PRIMARY KEY (user_id, location_id)
+      );
+    `,
+  },
 ];
 
 // Categories decide what a device can have: main devices get specs and components,
@@ -442,6 +463,18 @@ const DEVICE_TYPES = [
   ['phone', 'other'], ['tablet', 'other'], ['other', 'other'],
 ];
 const iconName = (name) => name.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Built-in roles (provider, user, viewer, requester) exist in every database. */
+async function ensureBuiltInRolesOn(instance) {
+  const { BUILT_IN } = require('./lib/permissions'); // eslint-disable-line global-require
+  for (const r of BUILT_IN) {
+    // eslint-disable-next-line no-await-in-loop
+    if (!await instance.get('SELECT id FROM roles WHERE name = ?', r.name)) {
+      // eslint-disable-next-line no-await-in-loop
+      await instance.run('INSERT INTO roles (name, base, permissions, built_in) VALUES (?, ?, ?, TRUE)', r.name, r.base, JSON.stringify(r.permissions));
+    }
+  }
+}
 
 async function runMigrations(db, upTo = migrations.length) {
   // Several server instances can start at once (serverless): a Postgres advisory lock lets one migrate at a time.
@@ -540,6 +573,7 @@ const start = async () => {
     await instance.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   }
   await runMigrations(instance);
+  await ensureBuiltInRolesOn(instance);
   await seed(instance);
   await warnAboutDemoPasswords(instance);
   return instance;

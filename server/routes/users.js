@@ -4,6 +4,7 @@ const { wrap, badRequest, notFound, toId, optionalId } = require('../lib/http');
 const { hashPasswordAsync, validatePasswordStrength } = require('../lib/passwords');
 const { requireAuth, requireRole, ROLES } = require('../middleware/auth');
 const { endUserSessions } = require('../lib/accounts');
+const { syncUser } = require('./roles');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -16,7 +17,51 @@ const userSelect = `
             JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id) AS teams
   FROM users u LEFT JOIN locations l ON u.location_id = l.id
 `;
-const getUser = async (id) => await db.get(`${userSelect} WHERE u.id = ?`, id);
+/** Adds each user's roles per location: access = [{ location_id, role_id }]. */
+async function withAccess(users) {
+  if (!users.length) return users;
+  const rows = await db.all('SELECT user_id, location_id, role_id FROM user_locations ORDER BY location_id');
+  const by = {};
+  rows.forEach((r) => { (by[r.user_id] ||= []).push({ location_id: r.location_id, role_id: r.role_id }); });
+  return users.map((u) => ({ ...u, access: by[u.id] || [] }));
+}
+const getUser = async (id) => {
+  const u = await db.get(`${userSelect} WHERE u.id = ?`, id);
+  return u ? (await withAccess([u]))[0] : u;
+};
+
+/**
+ * Reads the list of roles per location for a user. Each location appears once.
+ * Returns null when not sent.
+ */
+async function readAccess(list) {
+  if (list === undefined) return null;
+  if (!Array.isArray(list) || list.length > 200) throw badRequest('access must be a list');
+  const seen = new Set();
+  const out = [];
+  for (const a of list) {
+    const lid = toId(a?.location_id);
+    const rid = toId(a?.role_id);
+    if (!lid || !rid) throw badRequest('Every row needs a location and a role');
+    if (seen.has(lid)) throw badRequest('A location can only appear once');
+    seen.add(lid);
+    // eslint-disable-next-line no-await-in-loop
+    await assertLocationExists(lid);
+    // eslint-disable-next-line no-await-in-loop
+    if (!await db.get('SELECT id FROM roles WHERE id = ?', rid)) throw badRequest('Invalid role');
+    out.push({ location_id: lid, role_id: rid });
+  }
+  return out;
+}
+
+async function saveAccess(userId, access) {
+  await db.run('DELETE FROM user_locations WHERE user_id = ?', userId);
+  for (const a of access) {
+    // eslint-disable-next-line no-await-in-loop
+    await db.run('INSERT INTO user_locations (user_id, location_id, role_id) VALUES (?, ?, ?)', userId, a.location_id, a.role_id);
+  }
+  await syncUser(userId);
+}
 const adminCount = async () => (await db.get("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'")).c;
 const activeAdminCount = async () => (await db.get("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND active")).c;
 
@@ -68,7 +113,7 @@ router.get('/', async (req, res) => {
   const users = lid
     ? await db.all(`${userSelect} WHERE u.location_id = ? ORDER BY u.username`, lid)
     : await db.all(`${userSelect} ORDER BY u.username`);
-  res.json(users);
+  res.json(await withAccess(users));
 });
 
 router.post('/', wrap(async (req, res) => {
@@ -91,6 +136,8 @@ router.post('/', wrap(async (req, res) => {
                                 full_name, phone, department, must_change_password)
                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
   name, hash, r, lid, mail ?? null, profile.full_name ?? null, profile.phone ?? null, profile.department ?? null);
+  const access = await readAccess(req.body?.access);
+  if (access && r !== 'admin') await saveAccess(id, access);
   res.status(201).json(await getUser(id));
 }));
 
@@ -162,9 +209,11 @@ router.patch('/:id', wrap(async (req, res) => {
     updates.push('location_id = ?');
     values.push(lid);
   }
+  const access = await readAccess(req.body?.access);
   if (updates.length) {
     await db.run(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, ...values, id);
   }
+  if (access && (newRole || existing.role) !== 'admin') await saveAccess(id, access);
   if (endSessions) await endUserSessions(id);
   res.json(await getUser(id));
 }));

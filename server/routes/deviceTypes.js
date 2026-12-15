@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { badRequest, notFound, toId, cleanText } = require('../lib/http');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth } = require('../middleware/auth');
 const { logActivity } = require('../lib/activity');
 const { fieldsByType, readFieldDefs, saveFieldDefs } = require('../lib/typeFields');
 
@@ -41,7 +41,7 @@ router.get('/', async (req, res) => {
   res.json(types.map((t) => ({ ...t, fields: fields[t.id] || [] })));
 });
 
-router.post('/', requireRole('admin', 'provider'), async (req, res) => {
+router.post('/', async (req, res) => {
   const name = readInternalName(req.body);
   if (!name) throw badRequest('Name is required');
   if (await db.get('SELECT id FROM device_types WHERE LOWER(name) = ?', name)) throw badRequest('Device type already exists');
@@ -61,7 +61,7 @@ router.post('/', requireRole('admin', 'provider'), async (req, res) => {
 });
 
 /** New order of the types: `ids` lists every type id, first to last. */
-router.put('/order', requireRole('admin', 'provider'), async (req, res) => {
+router.put('/order', async (req, res) => {
   const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(toId) : null;
   if (!ids || ids.some((x) => !x) || new Set(ids).size !== ids.length) throw badRequest('ids must list device type ids');
   const { c } = await db.get('SELECT COUNT(*) AS c FROM device_types');
@@ -76,7 +76,7 @@ router.put('/order', requireRole('admin', 'provider'), async (req, res) => {
   res.json({ ok: true });
 });
 
-router.put('/:id', requireRole('admin', 'provider'), async (req, res) => {
+router.put('/:id', async (req, res) => {
   const id = toId(req.params.id);
   if (!id || !await db.get('SELECT id FROM device_types WHERE id = ?', id)) throw notFound('Device type not found');
   const name = readInternalName(req.body);
@@ -100,7 +100,7 @@ router.put('/:id', requireRole('admin', 'provider'), async (req, res) => {
   res.json(await getType(id));
 });
 
-router.delete('/:id', requireRole('admin', 'provider'), async (req, res) => {
+router.delete('/:id', async (req, res) => {
   const id = toId(req.params.id);
   const type = id && await db.get('SELECT name FROM device_types WHERE id = ?', id);
   if (!type) throw notFound('Device type not found');

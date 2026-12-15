@@ -14,13 +14,33 @@ import { STATUS } from './constants';
 import './App.css';
 
 function App() {
-  const { user, loading: authLoading, login, logout, setUser, isAdmin, isProvider, isViewer } = useAuth();
+  const { user, loading: authLoading, login, logout, setUser, isAdmin, isProvider, isViewer, can } = useAuth();
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+
   const { t } = useI18n();
   // A link like /?ticket=12 (from an e-mail) opens that ticket.
   const linkedTicket = useRef(Number(new URLSearchParams(window.location.search).get('ticket')) || null);
   const [activeTab, setActiveTab] = useState(linkedTicket.current ? 'tickets' : 'todos');
+
+  // Which sections the signed-in user may open (the server enforces the same rules).
+  const tabAllowed = useCallback((key) => {
+    switch (key) {
+      case 'todos': return can('todos.view');
+      case 'tickets': return true;
+      case 'devices': case 'decommissioned': return can('devices.view');
+      case 'device-types': return isAdmin || can('device_types.edit') || can('device_types.create');
+      case 'pending-requests': return can('requests.approve');
+      case 'maps': return can('maps.view');
+      case 'locations': return can('locations.view');
+      case 'users': case 'activity': return isAdmin;
+      default: return false;
+    }
+  }, [can, isAdmin]);
+  // Someone who may not open the current section (e.g. a requester on "Tasks") lands on the helpdesk.
+  useEffect(() => {
+    if (user && !tabAllowed(activeTab)) setActiveTab('tickets');
+  }, [user, activeTab, tabAllowed]);
   const [ticketRequest, setTicketRequest] = useState(linkedTicket.current ? { ticketId: linkedTicket.current } : null);
   const [ticketBadge, setTicketBadge] = useState(0);
   const [todos, setTodos] = useState([]);
@@ -185,14 +205,14 @@ function App() {
     { key: 'todos', label: t('nav.todos'), icon: 'todos', group: 'work' },
     { key: 'tickets', label: t('nav.tickets'), icon: 'tickets', badge: ticketBadge, group: 'work' },
     { key: 'devices', label: t('nav.devices'), icon: 'devices', group: 'assets' },
-    (isAdmin || isProvider) && { key: 'device-types', label: t('nav.deviceTypes'), icon: 'types', group: 'assets' },
+    { key: 'device-types', label: t('nav.deviceTypes'), icon: 'types', group: 'assets' },
     { key: 'decommissioned', label: t('nav.decommissioned'), icon: 'archive', group: 'assets' },
-    (isAdmin || isProvider) && { key: 'pending-requests', label: t('nav.pending'), icon: 'pending', group: 'assets' },
+    { key: 'pending-requests', label: t('nav.pending'), icon: 'pending', group: 'assets' },
     { key: 'maps', label: t('nav.maps'), icon: 'maps', group: 'places' },
     { key: 'locations', label: t('nav.locations'), icon: 'locations', group: 'places' },
-    isAdmin && { key: 'users', label: t('nav.users'), icon: 'users', group: 'admin' },
-    isAdmin && { key: 'activity', label: t('nav.activity'), icon: 'activity', group: 'admin' },
-  ].filter(Boolean);
+    { key: 'users', label: t('nav.users'), icon: 'users', group: 'admin' },
+    { key: 'activity', label: t('nav.activity'), icon: 'activity', group: 'admin' },
+  ].filter((i) => tabAllowed(i.key));
   const navGroups = ['work', 'assets', 'places', 'admin']
     .map((g) => ({ key: g, items: navItems.filter((i) => i.group === g) }))
     .filter((g) => g.items.length);

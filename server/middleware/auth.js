@@ -1,5 +1,6 @@
 const db = require('../db');
 const config = require('../config');
+const { loadAccess, neededPermission } = require('../lib/permissions');
 
 const ROLES = ['admin', 'user', 'provider', 'viewer'];
 const WRITER_ROLES = ['admin', 'provider', 'user'];
@@ -36,7 +37,10 @@ async function loadUser(req, res, next) {
   const sessionUserId = req.session && req.session.userId;
   if (config.testAutoLogin && !sessionUserId) {
     const admin = await db.get("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1");
-    if (admin) req.user = toPublicUser(await selectUser.get(admin.id));
+    if (admin) {
+      req.user = toPublicUser(await selectUser.get(admin.id));
+      req.user.access = await loadAccess(req.user);
+    }
     return next();
   }
   if (!sessionUserId) return next();
@@ -46,6 +50,7 @@ async function loadUser(req, res, next) {
     return req.session.destroy(() => next());
   }
   req.user = toPublicUser(row);
+  req.user.access = await loadAccess(req.user);
   next();
 }
 
@@ -72,7 +77,15 @@ function blockUntilPasswordChanged(req, res, next) {
   next();
 }
 
-/** Everyone except read-only viewers. */
-const requireWriter = requireRole(...WRITER_ROLES);
+/**
+ * Changes data. On routes behind a screen guard the guard has already checked the user's role
+ * allows the action (and location checks follow); elsewhere: everyone except read-only viewers.
+ */
+const requireWriter = (req, res, next) => {
+  if (!req.user) return res.status(401).json({ error: 'Authentication required' });
+  if (neededPermission()) return next();
+  if (!WRITER_ROLES.includes(req.user.role)) return res.status(403).json({ error: 'Insufficient permissions' });
+  return next();
+};
 
 module.exports = { ROLES, loadUser, blockUntilPasswordChanged, requireAuth, requireRole, requireWriter, toPublicUser, selectUser };

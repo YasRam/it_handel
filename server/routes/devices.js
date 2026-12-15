@@ -5,8 +5,9 @@ const { badRequest, forbidden, notFound, toId, optionalId, cleanText } = require
 const { canAccessLocation, canAccessDevice, deviceLocationId } = require('../lib/access');
 const { logActivity } = require('../lib/activity');
 const { fieldsOfType, readFieldValues, saveFieldValues } = require('../lib/typeFields');
+const { locationsWith, inList, can } = require('../lib/permissions');
 const { decommissionDevice } = require('../lib/decommission');
-const { requireAuth, requireRole, requireWriter } = require('../middleware/auth');
+const { requireAuth, requireWriter } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -65,19 +66,20 @@ async function loadAccessibleDevice(req) {
 }
 
 router.get('/', async (req, res) => {
-  const { role, location_id: myLoc } = req.user;
-  let devices = [];
-  if (role === 'admin') {
-    const lid = toId(req.query.location_id);
-    devices = lid
-      ? await db.all(`${deviceWithPlace} WHERE p.location_id = ? ORDER BY d.id`, lid)
-      : await db.all(`${deviceWithPlace} ORDER BY d.id`);
-  } else if (myLoc) {
-    const placeId = toId(req.query.place_id);
-    devices = placeId
-      ? await db.all(`${deviceWithPlace} WHERE p.location_id = ? AND d.place_id = ? ORDER BY d.id`, myLoc, placeId)
-      : await db.all(`${deviceWithPlace} WHERE p.location_id = ? ORDER BY d.id`, myLoc);
+  // Devices in every location where the user may see devices (all for admins), optionally narrowed.
+  const where = [];
+  const params = [];
+  const allowed = locationsWith(req.user, 'devices.view');
+  if (allowed) {
+    const f = inList('p.location_id', allowed);
+    where.push(f.sql);
+    params.push(...f.params);
   }
+  const lid = toId(req.query.location_id);
+  if (lid) { where.push('p.location_id = ?'); params.push(lid); }
+  const placeId = toId(req.query.place_id);
+  if (placeId) { where.push('d.place_id = ?'); params.push(placeId); }
+  const devices = await db.all(`${deviceWithPlace} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY d.id`, ...params);
   res.json(await withSpecs(devices));
 });
 
@@ -177,19 +179,24 @@ const deleteDevice = (id) => db.tx(async () => {
   return (await db.run('DELETE FROM devices WHERE id = ?', id)).changes;
 });
 
-router.delete('/:id', requireRole('admin'), async (req, res) => {
+router.delete('/:id', async (req, res) => {
   const id = toId(req.params.id);
   const device = id && await getRawDevice(id);
-  if (!device || await deleteDevice(id) === 0) throw notFound('Device not found');
+  if (!device) throw notFound('Device not found');
+  if (!await canAccessDevice(req.user, device)) throw forbidden();
+  if (await deleteDevice(id) === 0) throw notFound('Device not found');
   await logActivity(req.user.id, 'delete', 'device', id, await deviceLocationId(device));
   res.status(204).send();
 });
 
 // Admin: direct decommission (no request needed).
-router.patch('/:id/decommission', requireRole('admin'), async (req, res) => {
+router.patch('/:id/decommission', async (req, res) => {
   const id = toId(req.params.id);
   const device = id && await getRawDevice(id);
   if (!device) throw notFound('Device not found');
+  // Decommissioning without a request: needs both approving requests and deleting devices there.
+  const lid = await deviceLocationId(device);
+  if (!can(req.user, 'requests.approve', lid) || !can(req.user, 'devices.delete', lid)) throw forbidden('Insufficient permissions');
   const body = req.body || {};
   const info = {
     technical_condition: cleanText(body.technical_condition, 'Technical condition', 1000),
