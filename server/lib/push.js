@@ -1,4 +1,9 @@
-const webpush = require('web-push');
+// web-push is an ES module: load it with import() so this works on every Node version.
+let webpushPromise = null;
+const loadWebPush = () => {
+  if (!webpushPromise) webpushPromise = import('web-push').then((m) => m.default || m);
+  return webpushPromise;
+};
 const db = require('../db');
 const config = require('../config');
 const { setPushSender } = require('./notify');
@@ -14,7 +19,7 @@ function keys() {
     keysPromise = (async () => {
       const row = await db.get("SELECT value FROM app_settings WHERE key = 'vapid'");
       if (row) return JSON.parse(row.value);
-      const k = webpush.generateVAPIDKeys();
+      const k = (await loadWebPush()).generateVAPIDKeys();
       await db.run("INSERT INTO app_settings (key, value) VALUES ('vapid', ?) ON CONFLICT (key) DO NOTHING", JSON.stringify(k));
       return JSON.parse((await db.get("SELECT value FROM app_settings WHERE key = 'vapid'")).value);
     })().catch((e) => { keysPromise = null; throw e; });
@@ -58,6 +63,7 @@ async function sendPush(userIds, kind, data) {
   const subs = await db.all(`SELECT * FROM push_subscriptions WHERE user_id IN (${userIds.map(() => '?').join(',')})`, ...userIds);
   if (!subs.length) return;
   const k = await keys();
+  const webpush = await loadWebPush();
   const subject = config.publicUrl || 'mailto:admin@example.com';
   await Promise.all(subs.map(async (s) => {
     try {
