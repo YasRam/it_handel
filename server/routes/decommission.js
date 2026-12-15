@@ -4,7 +4,8 @@ const { badRequest, forbidden, notFound, toId, cleanText } = require('../lib/htt
 const { canAccessDevice, canAccessLocation, deviceLocationId } = require('../lib/access');
 const { decommissionDevice } = require('../lib/decommission');
 const { logActivity } = require('../lib/activity');
-const { requireAuth, requireRole, requireWriter } = require('../middleware/auth');
+const { requireAuth, requireWriter } = require('../middleware/auth');
+const { can, locationsWith, inList } = require('../lib/permissions');
 
 // Mounted at /api: serves /decommission-requests and /decommissioned-devices
 const router = express.Router();
@@ -31,13 +32,18 @@ async function loadPendingRequest(req) {
   return { rec, device };
 }
 
-// Any non-viewer may request decommissioning of a device in their own location.
+async function assertApprover(user, device) {
+  if (!can(user, 'requests.approve', await deviceLocationId(device))) throw forbidden('Insufficient permissions');
+}
+
+// Anyone who may make requests in the device's location may ask for it to be decommissioned.
 router.post('/decommission-requests', requireAuth, requireWriter, async (req, res) => {
   const deviceId = toId(req.body?.device_id);
   if (!deviceId) throw badRequest('Device ID is required');
   const device = await db.get('SELECT * FROM devices WHERE id = ?', deviceId);
   if (!device) throw notFound('Device not found');
   if (!await canAccessDevice(req.user, device)) throw forbidden();
+  if (!can(req.user, 'requests.create', await deviceLocationId(device))) throw forbidden('Insufficient permissions');
   if (await db.get("SELECT id FROM decommission_requests WHERE device_id = ? AND status = 'pending'", deviceId)) {
     throw badRequest('Decommission request already pending for this device');
   }
@@ -51,7 +57,7 @@ router.post('/decommission-requests', requireAuth, requireWriter, async (req, re
 });
 
 // Admin sees all pending requests; provider only those for devices in their location.
-router.get('/decommission-requests', requireAuth, requireRole('admin', 'provider'), async (req, res) => {
+router.get('/decommission-requests', requireAuth, async (req, res) => {
   const base = `
     SELECT dr.*, d.type, d.model, d.serial_number, u.username AS requested_by_name, p.location_id
     FROM decommission_requests dr
@@ -59,20 +65,24 @@ router.get('/decommission-requests', requireAuth, requireRole('admin', 'provider
     JOIN users u ON dr.requested_by = u.id
     LEFT JOIN places p ON d.place_id = p.id
     WHERE dr.status = 'pending'`;
-  const rows = req.user.role === 'admin'
-    ? await db.all(`${base} ORDER BY dr.created_at DESC`)
-    : await db.all(`${base} AND p.location_id = ? ORDER BY dr.created_at DESC`, req.user.location_id || -1);
-  res.json(rows);
+  const allowed = locationsWith(req.user, 'requests.approve');
+  if (!allowed) return res.json(await db.all(`${base} ORDER BY dr.created_at DESC`));
+  const f = inList('p.location_id', allowed);
+  return res.json(await db.all(`${base} AND ${f.sql} ORDER BY dr.created_at DESC`, ...f.params));
 });
 
-router.post('/decommission-requests/:id/approve', requireAuth, requireRole('admin', 'provider'), async (req, res) => {
+router.post('/decommission-requests/:id/approve', requireAuth, async (req, res) => {
+  if (!can(req.user, 'requests.approve')) throw forbidden('Insufficient permissions');
   const { rec, device } = await loadPendingRequest(req);
+  await assertApprover(req.user, device);
   const moved = await decommissionDevice(device, rec, req.user.id, rec.id);
   res.json({ request: { ...rec, status: 'approved' }, device: moved });
 });
 
-router.post('/decommission-requests/:id/reject', requireAuth, requireRole('admin', 'provider'), async (req, res) => {
+router.post('/decommission-requests/:id/reject', requireAuth, async (req, res) => {
+  if (!can(req.user, 'requests.approve')) throw forbidden('Insufficient permissions');
   const { rec, device } = await loadPendingRequest(req);
+  await assertApprover(req.user, device);
   await db.run("UPDATE decommission_requests SET status = 'rejected' WHERE id = ?", rec.id);
   await logActivity(req.user.id, 'reject_decommission', 'device', device.id, await deviceLocationId(device));
   res.json({ ...rec, status: 'rejected' });

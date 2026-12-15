@@ -39,15 +39,3 @@ export async function deleteTodo(id) {
   const res = await fetchWithAuth(`${API_URL}/todos/${id}`, { method: 'DELETE' });
   if (!res.ok) throw new Error('Failed to delete todo');
 }
-
-export async function fetchMyRequestTasks() {
-  const res = await fetchWithAuth(`${API_URL}/todos/my-requests`);
-  if (!res.ok) throw new Error('Failed to fetch request tasks');
-  return res.json();
-}
-
-export async function fetchPendingRequestCount() {
-  const res = await fetchWithAuth(`${API_URL}/todos/pending-requests-count`);
-  if (!res.ok) return { count: 0 };
-  return res.json();
-}

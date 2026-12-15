@@ -9,6 +9,7 @@ const config = require('./config');
 const db = require('./db');
 const { loadUser, blockUntilPasswordChanged } = require('./middleware/auth');
 const { screenGuard } = require('./lib/permissions');
+const { requestTransaction } = require('./lib/requestTx');
 
 /** Floor maps: adding devices/drawings to a map or moving them is editing the map. */
 const mapAction = (req) => {
@@ -75,10 +76,12 @@ app.use(session({
 }));
 app.use(loadUser);
 app.use(blockUntilPasswordChanged);
+app.use(requestTransaction);
 
 app.use('/api', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/roles', require('./routes/roles'));
+app.use('/api/push', require('./routes/push'));
 app.use('/api/locations', screenGuard('locations', { open: ['GET'] }), require('./routes/locations'));
 // Places belong to locations; adding one while adding a map is part of making the map.
 app.use('/api/places', screenGuard('locations', { open: ['GET'], actions: (req) => (req.method === 'POST' ? ['edit', 'maps.create'] : 'edit') }), require('./routes/places'));
@@ -90,6 +93,8 @@ app.use('/api', require('./routes/decommission'));
 app.use('/api/maps', screenGuard('maps', { actions: mapAction }), require('./routes/maps'));
 app.use('/api/components', screenGuard('maps', { actions: (req) => (req.method === 'GET' ? 'view' : 'edit') }), require('./routes/components'));
 app.use('/api/tickets', screenGuard('tickets', { actions: ticketAction }), require('./routes/tickets'));
+// Listing is open (each person sees their own requests and the ones they may decide); the rest is checked per location.
+app.use('/api/requests', screenGuard('requests', { actions: (req) => (req.method === 'GET' || /\/cancel$/.test(req.path) ? null : (/\/(approve|reject)$/.test(req.path) ? 'approve' : 'create')) }), require('./routes/requests'));
 app.use('/api/helpdesk', require('./routes/helpdesk'));
 
 // Daily cron on serverless hosts (Vercel Cron sends "Authorization: Bearer <CRON_SECRET>").

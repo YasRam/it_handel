@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { fetchActivity } from '../api/activityApi';
+import { fetchActivity, undoActivity } from '../api/activityApi';
 import { fetchLocations } from '../api/locationApi';
 import { useI18n } from '../i18n';
 
@@ -17,6 +17,20 @@ function ActivityLog({ onError, isAdmin }) {
   const [locationFilter, setLocationFilter] = useState('');
   const [durationFilter, setDurationFilter] = useState('');
   const [loading, setLoading] = useState(true);
+
+  const undo = async (a, force = false) => {
+    if (!force && !window.confirm(t('activity.confirmUndo'))) return;
+    try {
+      await undoActivity(a.id, force);
+      await loadActivity();
+    } catch (err) {
+      if (err.conflicts && !force) {
+        if (window.confirm(t('activity.undoConflicts', { n: err.conflicts }))) await undo(a, true);
+        return;
+      }
+      onError?.(err.message);
+    }
+  };
 
   const loadActivity = useCallback(async () => {
     try {
@@ -136,7 +150,11 @@ function ActivityLog({ onError, isAdmin }) {
                   {a.entity_id && ` #${a.entity_id}`}
                   {a.location_name && ` ${t('activity.in', { name: a.location_name })}`}
                   {formatDetails(a) && ` — ${formatDetails(a)}`}
+                  {a.undone_at && <em className="activity-undone"> · {t('activity.undoneBy', { name: a.undone_by_name || '' })}</em>}
                 </span>
+                {isAdmin && a.can_undo && (
+                  <button type="button" className="cancel-btn activity-undo" onClick={() => undo(a)}>{t('activity.undo')}</button>
+                )}
               </li>
             ))}
           </ul>

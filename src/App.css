@@ -1818,3 +1818,26 @@ body, [dir='rtl'] body, .App, [dir='rtl'] .App { font-family: var(--font); color
 .roles-builtin { color: var(--mute, #5b6478); }
 .user-access-chip { display: inline-block; margin: 0 0.25rem 0.25rem 0; }
 .app-shell .user-form label.type-field-check { flex-direction: row; align-items: center; gap: 0.5rem; align-self: flex-end; min-height: 40px; }
+
+/* Requests page */
+.req-filter { display: flex; gap: 0.5rem; margin: 1rem 0 0.25rem; }
+.req-filter button[aria-pressed='true'] { background: var(--c, #b35300); color: #fff; border-color: transparent; }
+.req-details { display: block; color: var(--mute, #5b6478); font-size: 0.8125rem; margin-top: 0.125rem; }
+.req-kind, .req-status { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 500; background: #eef1f6; color: #3a4357; }
+.req-purchase { background: #e8f1fd; color: #1a4f8f; }
+.req-upgrade { background: #efeafd; color: #4c2f9e; }
+.req-transfer { background: #e6f5f0; color: #0b5e47; }
+.req-decommission { background: #fff1e6; color: #8a3f00; }
+.req-st-approved { background: #e6f5ec; color: #17663a; }
+.req-st-rejected { background: #fdecec; color: #b42318; }
+.req-st-pending { background: #fff6e0; color: #7a4d00; }
+.req-message { color: #17663a; font-weight: 500; }
+.activity-item { display: flex; align-items: center; gap: 0.75rem; }
+.activity-item .activity-content { flex: 1; min-width: 0; }
+.activity-undo { flex: none; min-height: 32px; padding: 0.25rem 0.75rem; }
+.activity-undone { color: var(--mute, #5b6478); }
+.type-form label.form-full { display: flex; flex-direction: column; gap: 0.25rem; }
+.type-form label.form-full textarea { width: 100%; }
+.requests-table td:last-child { white-space: nowrap; }
+.requests-table .delete-btn-small { min-height: 36px; padding: 0.25rem 0.75rem; font-size: 0.875rem; }
+.requests-table .add-btn, .requests-table .cancel-btn { min-height: 36px; padding: 0.25rem 0.875rem; }
