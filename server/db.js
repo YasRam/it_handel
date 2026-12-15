@@ -446,6 +446,112 @@ const migrations = [
       );
     `,
   },
+  {
+    // Requests that need someone's approval: buying something, upgrading or moving a device.
+    // (Decommissioning keeps its own table, decommission_requests.)
+    name: 'requests',
+    sql: `
+      CREATE TABLE requests (
+        id SERIAL PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('purchase', 'upgrade', 'transfer')),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+        location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+        device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+        target_place_id INTEGER REFERENCES places(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        details TEXT,
+        quantity INTEGER,
+        estimated_cost NUMERIC(12, 2),
+        requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        decided_at TIMESTAMPTZ,
+        decision_note TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX idx_requests_status ON requests(status, location_id);
+    `,
+  },
+  {
+    // Browser push: one row per browser/phone that turned notifications on. App-wide settings hold
+    // the server's push keys (created on first use).
+    name: 'push',
+    sql: `
+      CREATE TABLE push_subscriptions (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        lang TEXT NOT NULL DEFAULT 'ar',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `,
+  },
+  {
+    // Undo: every change to the main tables is recorded with its transaction id. Each API request that
+    // changes data runs in one transaction, and its activity-log entry keeps that id, so an admin can
+    // undo exactly what that action changed.
+    name: 'history',
+    sql: `
+      CREATE TABLE row_history (
+        id BIGSERIAL PRIMARY KEY,
+        tx_id BIGINT NOT NULL,
+        table_name TEXT NOT NULL,
+        op TEXT NOT NULL,
+        old_data JSONB,
+        new_data JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX idx_row_history_tx ON row_history(tx_id);
+      ALTER TABLE activity_log ADD COLUMN tx_id BIGINT DEFAULT txid_current();
+      ALTER TABLE activity_log ADD COLUMN undone_at TIMESTAMPTZ;
+      ALTER TABLE activity_log ADD COLUMN undone_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+      CREATE INDEX idx_activity_tx ON activity_log(tx_id);
+
+      CREATE FUNCTION record_history() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        INSERT INTO row_history (tx_id, table_name, op, old_data, new_data)
+        VALUES (
+          txid_current(), TG_TABLE_NAME, TG_OP,
+          CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE to_jsonb(OLD) END,
+          CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE to_jsonb(NEW) END
+        );
+        RETURN NULL;
+      END;
+      $$;
+      CREATE TRIGGER history_locations AFTER INSERT OR UPDATE OR DELETE ON locations FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_users AFTER INSERT OR UPDATE OR DELETE ON users FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_places AFTER INSERT OR UPDATE OR DELETE ON places FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_todos AFTER INSERT OR UPDATE OR DELETE ON todos FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_device_types AFTER INSERT OR UPDATE OR DELETE ON device_types FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_devices AFTER INSERT OR UPDATE OR DELETE ON devices FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_decommissioned_devices AFTER INSERT OR UPDATE OR DELETE ON decommissioned_devices FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_decommission_requests AFTER INSERT OR UPDATE OR DELETE ON decommission_requests FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_floor_maps AFTER INSERT OR UPDATE OR DELETE ON floor_maps FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_floor_map_access AFTER INSERT OR UPDATE OR DELETE ON floor_map_access FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_device_specs AFTER INSERT OR UPDATE OR DELETE ON device_specs FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_device_links AFTER INSERT OR UPDATE OR DELETE ON device_links FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_components AFTER INSERT OR UPDATE OR DELETE ON components FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_teams AFTER INSERT OR UPDATE OR DELETE ON teams FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_team_members AFTER INSERT OR UPDATE OR DELETE ON team_members FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_sla_policies AFTER INSERT OR UPDATE OR DELETE ON sla_policies FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_recurring_tickets AFTER INSERT OR UPDATE OR DELETE ON recurring_tickets FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_tickets AFTER INSERT OR UPDATE OR DELETE ON tickets FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_ticket_comments AFTER INSERT OR UPDATE OR DELETE ON ticket_comments FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_ticket_watchers AFTER INSERT OR UPDATE OR DELETE ON ticket_watchers FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_canned_responses AFTER INSERT OR UPDATE OR DELETE ON canned_responses FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_kb_articles AFTER INSERT OR UPDATE OR DELETE ON kb_articles FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_map_shapes AFTER INSERT OR UPDATE OR DELETE ON map_shapes FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_device_type_fields AFTER INSERT OR UPDATE OR DELETE ON device_type_fields FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_roles AFTER INSERT OR UPDATE OR DELETE ON roles FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_user_locations AFTER INSERT OR UPDATE OR DELETE ON user_locations FOR EACH ROW EXECUTE FUNCTION record_history();
+      CREATE TRIGGER history_requests AFTER INSERT OR UPDATE OR DELETE ON requests FOR EACH ROW EXECUTE FUNCTION record_history();
+    `,
+  },
 ];
 
 // Categories decide what a device can have: main devices get specs and components,

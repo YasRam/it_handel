@@ -62,6 +62,9 @@ async function runTicketJobs() {
     out.recurring = await runRecurring();
     out.breaches = await notifyBreaches();
     out.closed = await autoClose();
+    // Undo history is kept for 180 days; changes not tied to an action (e.g. sign-ins) for 7.
+    await db.run(`DELETE FROM row_history WHERE created_at < now() - interval '180 days'
+      OR (created_at < now() - interval '7 days' AND NOT EXISTS (SELECT 1 FROM activity_log a WHERE a.tx_id = row_history.tx_id))`);
   } catch (err) {
     console.error('[tickets] background job failed:', err.message);
   }

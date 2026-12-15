@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { TodoForm, TodoBoard, ErrorAlert, LoadingState, DeviceManager, DeviceTypesManager, Login, ChangePassword, DecommissionedDevicesList, PendingDecommissionRequests, UsersManager, LocationsManager, ActivityLog, Toast } from './components';
+import { TodoForm, TodoBoard, ErrorAlert, LoadingState, DeviceManager, DeviceTypesManager, Login, ChangePassword, DecommissionedDevicesList, RequestsPage, UsersManager, LocationsManager, ActivityLog, Toast } from './components';
 import { useAuth } from './context/AuthContext';
 import { useI18n } from './i18n';
 import LanguageSwitcher from './components/LanguageSwitcher';
@@ -7,6 +7,7 @@ import FloorMaps from './components/floorMaps/FloorMaps';
 import Tickets from './components/tickets/Tickets';
 import NotificationBell from './components/tickets/NotificationBell';
 import NavIcon from './components/NavIcon';
+import { pushSupported, pushEnabled, enablePush, disablePush } from './push';
 import { createTodo, fetchTodos, updateTodoStatus, deleteTodo } from './api/todoApi';
 import { ticketCounts } from './api/ticketApi';
 import { fetchLocations } from './api/locationApi';
@@ -18,10 +19,12 @@ function App() {
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   // A link like /?ticket=12 (from an e-mail) opens that ticket.
   const linkedTicket = useRef(Number(new URLSearchParams(window.location.search).get('ticket')) || null);
-  const [activeTab, setActiveTab] = useState(linkedTicket.current ? 'tickets' : 'todos');
+  // A link like /?section=todos (from a notification) opens that section.
+  const linkedSection = useRef(new URLSearchParams(window.location.search).get('section'));
+  const [activeTab, setActiveTab] = useState(linkedTicket.current ? 'tickets' : (linkedSection.current || 'todos'));
 
   // Which sections the signed-in user may open (the server enforces the same rules).
   const tabAllowed = useCallback((key) => {
@@ -30,7 +33,7 @@ function App() {
       case 'tickets': return true;
       case 'devices': case 'decommissioned': return can('devices.view');
       case 'device-types': return isAdmin || can('device_types.edit') || can('device_types.create');
-      case 'pending-requests': return can('requests.approve');
+      case 'pending-requests': return can('requests.approve') || can('requests.create') || can('requests.view');
       case 'maps': return can('maps.view');
       case 'locations': return can('locations.view');
       case 'users': case 'activity': return isAdmin;
@@ -51,6 +54,16 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
+  const [pushOn, setPushOn] = useState(false);
+  useEffect(() => { pushEnabled().then(setPushOn).catch(() => {}); }, []);
+  const togglePush = async () => {
+    try {
+      if (pushOn) { await disablePush(); setPushOn(false); }
+      else { await enablePush(lang); setPushOn(true); setToastMessage(t('push.on')); }
+    } catch (e) {
+      setError(e.message);
+    }
+  };
 
   const loadLocations = useCallback(async () => {
     if (!user || user.must_change_password) return;
@@ -256,6 +269,11 @@ function App() {
             </span>
           </div>
           <LanguageSwitcher />
+          {pushSupported() && (
+            <button type="button" className="sidebar-action" aria-pressed={pushOn} onClick={togglePush}>
+              {pushOn ? t('push.disable') : t('push.enable')}
+            </button>
+          )}
           <button type="button" className="sidebar-action" onClick={() => { setShowPasswordForm((v) => !v); setMenuOpen(false); }}>
             {t('account.change')}
           </button>
@@ -280,7 +298,7 @@ function App() {
           </button>
           {current && <span className="topbar-chip" aria-hidden="true"><NavIcon name={current.icon} /></span>}
           <h1 className="topbar-title">{current?.label || ''}</h1>
-          <NotificationBell onOpenTicket={openTicket} onNew={onNotification} />
+          <NotificationBell onOpenTicket={openTicket} onOpenSection={setActiveTab} onNew={onNotification} />
         </header>
 
       <div className={`todo-container${activeTab === 'maps' || activeTab === 'tickets' ? ' is-wide' : ''}`}>
@@ -366,8 +384,8 @@ function App() {
           <DecommissionedDevicesList onError={setError} isAdmin={isAdmin} />
         )}
 
-        {activeTab === 'pending-requests' && (isAdmin || isProvider) && (
-          <PendingDecommissionRequests onError={setError} onApproved={() => setActiveTab('devices')} />
+        {activeTab === 'pending-requests' && (
+          <RequestsPage onError={setError} />
         )}
 
         {activeTab === 'device-types' && (isAdmin || isProvider) && (
