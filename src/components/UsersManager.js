@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { fetchUsers, createUser, updateUser, deleteUser } from '../api/userApi';
+import { fetchUsers, createUser, updateUser, deleteUser, fetchRoles } from '../api/userApi';
 import { fetchLocations } from '../api/locationApi';
 import { useI18n } from '../i18n';
 import { useTableView, SortTh, TableSearch } from './TableTools';
+import RolesManager, { roleName } from './RolesManager';
 
 function UsersManager({ onError }) {
   const [users, setUsers] = useState([]);
@@ -11,7 +12,7 @@ function UsersManager({ onError }) {
   const [error, setError] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
-  const [form, setForm] = useState({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '' });
+  const [form, setForm] = useState({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '', access: [] });
   const { t } = useI18n();
   const columns = useMemo(() => ({
     username: (u) => u.username,
@@ -28,6 +29,15 @@ function UsersManager({ onError }) {
   const view = useTableView(users, columns);
   const [saving, setSaving] = useState(false);
   const [locationFilter, setLocationFilter] = useState('');
+  const [roleData, setRoleData] = useState({ roles: [], screens: {} });
+  const roleById = Object.fromEntries(roleData.roles.map((r) => [r.id, r]));
+  // Older accounts have one role and one location: show it as one row.
+  const accessRows = (user) => {
+    if (user.access?.length) return user.access.map((a) => ({ location_id: String(a.location_id), role_id: String(a.role_id) }));
+    const builtIn = roleData.roles.find((r) => r.built_in && r.name === user.role);
+    return user.location_id && builtIn ? [{ location_id: String(user.location_id), role_id: String(builtIn.id) }] : [];
+  };
+  const setRow = (i, k, v) => setForm((p) => ({ ...p, access: p.access.map((r, j) => (j === i ? { ...r, [k]: v } : r)) }));
 
   const loadUsers = useCallback(async () => {
     try {
@@ -41,6 +51,15 @@ function UsersManager({ onError }) {
       setLoading(false);
     }
   }, [onError, locationFilter]);
+
+  const loadRoles = useCallback(async () => {
+    try {
+      setRoleData(await fetchRoles());
+    } catch (err) {
+      onError?.(err.message);
+    }
+  }, [onError]);
+  useEffect(() => { loadRoles(); }, [loadRoles]);
 
   const loadLocations = useCallback(async () => {
     try {
@@ -60,13 +79,13 @@ function UsersManager({ onError }) {
   }, [loadLocations]);
 
   const resetForm = () => {
-    setForm({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '' });
+    setForm({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '', access: [] });
     setEditingUser(null);
     setShowForm(false);
   };
 
   const handleCreate = () => {
-    setForm({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '' });
+    setForm({ username: '', password: '', role: 'user', location_id: '', email: '', full_name: '', phone: '', department: '', access: [] });
     setEditingUser(null);
     setShowForm(true);
   };
@@ -81,6 +100,7 @@ function UsersManager({ onError }) {
       full_name: user.full_name || '',
       phone: user.phone || '',
       department: user.department || '',
+      access: accessRows(user),
     });
     setEditingUser(user);
     setShowForm(true);
@@ -98,6 +118,13 @@ function UsersManager({ onError }) {
       phone: String(form.phone || '').trim(),
       department: String(form.department || '').trim(),
     };
+    if (role !== 'admin') {
+      const rows = form.access.filter((r) => r.location_id && r.role_id);
+      payload.access = rows.map((r) => ({ location_id: Number(r.location_id), role_id: Number(r.role_id) }));
+      payload.location_id = rows.length ? Number(rows[0].location_id) : null;
+      // The server keeps the single role in step with the roles given; this is only the starting value.
+      payload.role = rows.length ? (roleById[rows[0].role_id]?.base || 'user') : 'user';
+    }
     if (form.password && String(form.password).trim()) payload.password = String(form.password).trim();
 
     try {
@@ -225,29 +252,13 @@ function UsersManager({ onError }) {
             )}
           </div>
           <div className="form-row">
-            <label>
-              {t('users.role')}
-              <select
-                value={form.role || 'user'}
-                onChange={(e) => setForm((p) => ({ ...p, role: e.target.value || 'user' }))}
-              >
-                <option value="user">{t('role.user')}</option>
-                <option value="admin">{t('role.admin')}</option>
-                <option value="provider">{t('role.provider')}</option>
-                <option value="viewer">{t('role.viewer')}</option>
-              </select>
-            </label>
-            <label>
-              {t('common.location')}
-              <select
-                value={form.location_id}
-                onChange={(e) => { const { value } = e.target; setForm((p) => ({ ...p, location_id: value })); }}
-              >
-                <option value="">{t('common.none')}</option>
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </select>
+            <label className="type-field-check">
+              <input
+                type="checkbox"
+                checked={form.role === 'admin'}
+                onChange={(e) => { const { checked } = e.target; setForm((p) => ({ ...p, role: checked ? 'admin' : 'user' })); }}
+              />
+              {t('users.isAdmin')}
             </label>
             <label>
               {t('users.email')}
@@ -260,6 +271,35 @@ function UsersManager({ onError }) {
               />
             </label>
           </div>
+          {form.role !== 'admin' && (
+            <fieldset className="type-fields">
+              <legend>{t('users.access')}</legend>
+              <p className="users-subtitle">{t('users.accessHint')}</p>
+              {form.access.map((row, i) => (
+                // eslint-disable-next-line react/no-array-index-key
+                <div key={i} className="type-field-row">
+                  <label>{t('common.location')}
+                    <select value={row.location_id} onChange={(e) => setRow(i, 'location_id', e.target.value)} required>
+                      <option value="">{t('common.choose')}</option>
+                      {locations.map((l) => (
+                        <option key={l.id} value={l.id} disabled={form.access.some((r, j) => j !== i && r.location_id === String(l.id))}>{l.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>{t('users.role')}
+                    <select value={row.role_id} onChange={(e) => setRow(i, 'role_id', e.target.value)} required>
+                      <option value="">{t('common.choose')}</option>
+                      {roleData.roles.map((r) => <option key={r.id} value={r.id}>{roleName(t, r)}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" className="delete-btn-small" onClick={() => setForm((p) => ({ ...p, access: p.access.filter((_, j) => j !== i) }))} aria-label={t('users.removeAccess')}>×</button>
+                </div>
+              ))}
+              <button type="button" className="cancel-btn" onClick={() => setForm((p) => ({ ...p, access: [...p.access, { location_id: '', role_id: '' }] }))}>
+                + {t('users.addAccess')}
+              </button>
+            </fieldset>
+          )}
           <div className="form-row">
             <label>
               {t('users.fullName')}
@@ -322,7 +362,15 @@ function UsersManager({ onError }) {
                 <td>{u.username}</td>
                 <td>{u.full_name || '—'}</td>
                 <td>{u.email || '—'}</td>
-                <td><span className="role-badge-inline">{t(`role.${u.role}`)}</span></td>
+                <td>
+                  {u.role === 'admin' || !accessRows(u).length
+                    ? <span className="role-badge-inline">{t(`role.${u.role}`)}</span>
+                    : accessRows(u).map((r) => (
+                      <span key={r.location_id} className="role-badge-inline user-access-chip">
+                        {locations.find((l) => String(l.id) === r.location_id)?.name}: {roleName(t, roleById[r.role_id])}
+                      </span>
+                    ))}
+                </td>
                 <td>{u.location_name || '—'}</td>
                 <td>{u.teams || '—'}</td>
                 <td>
@@ -352,6 +400,7 @@ function UsersManager({ onError }) {
           </tbody>
         </table>
       </div>
+      <RolesManager roles={roleData.roles} screens={roleData.screens} onChange={loadRoles} onError={(m) => { setError(m); onError?.(m); }} />
     </div>
   );
 }

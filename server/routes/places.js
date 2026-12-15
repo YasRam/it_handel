@@ -1,7 +1,8 @@
 const express = require('express');
 const db = require('../db');
 const { badRequest, forbidden, notFound, toId, cleanText } = require('../lib/http');
-const { canAccessLocation } = require('../lib/access');
+const { canAccessLocation, userLocationIds } = require('../lib/access');
+const { inList } = require('../lib/permissions');
 const { requireAuth, requireWriter } = require('../middleware/auth');
 
 const router = express.Router();
@@ -10,14 +11,16 @@ router.use(requireAuth);
 const getPlace = async (id) => await db.get('SELECT * FROM places WHERE id = ?', id);
 
 router.get('/', async (req, res) => {
-  let lid = toId(req.query.location_id);
-  if (req.user.role === 'admin' && !lid) {
-    return res.json(await db.all('SELECT id, location_id, name, created_at FROM places ORDER BY location_id, name'));
+  const lid = toId(req.query.location_id);
+  if (lid) {
+    if (!canAccessLocation(req.user, lid)) throw forbidden('Access denied to this location');
+    return res.json(await db.all('SELECT id, location_id, name, created_at FROM places WHERE location_id = ? ORDER BY name', lid));
   }
-  if (!lid && req.user.location_id) lid = req.user.location_id;
-  if (!lid) throw badRequest('location_id is required');
-  if (!canAccessLocation(req.user, lid)) throw forbidden('Access denied to this location');
-  res.json(await db.all('SELECT id, location_id, name, created_at FROM places WHERE location_id = ? ORDER BY name', lid));
+  // Every place in the locations the user has a role in (all for admins).
+  const ids = userLocationIds(req.user);
+  if (!ids) return res.json(await db.all('SELECT id, location_id, name, created_at FROM places ORDER BY location_id, name'));
+  const f = inList('location_id', ids);
+  return res.json(await db.all(`SELECT id, location_id, name, created_at FROM places WHERE ${f.sql} ORDER BY location_id, name`, ...f.params));
 });
 
 router.post('/', requireWriter, async (req, res) => {

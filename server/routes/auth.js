@@ -9,6 +9,7 @@ const {
 const { selectUser, toPublicUser } = require('../middleware/auth');
 const { createResetToken, findResetUser, endUserSessions } = require('../lib/accounts');
 const mailer = require('../lib/mailer');
+const { loadAccess } = require('../lib/permissions');
 
 const router = express.Router();
 
@@ -68,7 +69,7 @@ router.post('/login', loginLimiter, wrap(async (req, res) => {
   req.session.sessionVersion = row.session_version;
   await saveSession(req);
 
-  res.json({ user: toPublicUser(await selectUser.get(row.id)) });
+  res.json({ user: await userWithAccess(row.id) });
 }));
 
 router.post('/logout', (req, res, next) => {
@@ -79,9 +80,25 @@ router.post('/logout', (req, res, next) => {
   });
 });
 
+/** What the client needs to show the right screens and buttons (the server checks again on every call). */
+function publicAccess(access) {
+  if (!access) return null;
+  if (access.all) return { all: true };
+  return {
+    all: false,
+    any: [...access.any],
+    byLocation: Object.fromEntries(Object.entries(access.byLocation).map(([lid, set]) => [lid, [...set]])),
+  };
+}
+
+async function userWithAccess(id) {
+  const user = toPublicUser(await selectUser.get(id));
+  return { ...user, access: publicAccess(await loadAccess(user)) };
+}
+
 router.get('/me', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-  res.json(req.user);
+  res.json({ ...req.user, access: publicAccess(req.user.access) });
 });
 
 router.post('/change-password', wrap(async (req, res) => {
@@ -98,7 +115,7 @@ router.post('/change-password', wrap(async (req, res) => {
   await db.run('UPDATE users SET password_hash = ?, must_change_password = FALSE WHERE id = ?',
     await hashPasswordAsync(next), req.user.id);
   await endUserSessions(req.user.id, req);
-  res.json({ user: toPublicUser(await selectUser.get(req.user.id)) });
+  res.json({ user: await userWithAccess(req.user.id) });
 }));
 
 /**

@@ -3,6 +3,8 @@ const db = require('../db');
 const { badRequest, forbidden, notFound, toId, optionalId, cleanText } = require('../lib/http');
 const { logActivity } = require('../lib/activity');
 const { requireAuth, requireWriter } = require('../middleware/auth');
+const { canAccessLocation } = require('../lib/access');
+const { locationsWith, inList } = require('../lib/permissions');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -27,7 +29,7 @@ function assertCanModify(user, todo) {
     if (user.role === 'provider') return;
     throw forbidden('Only manager can update request tasks');
   }
-  if (!user.location_id || todo.location_id !== user.location_id) throw forbidden();
+  if (!todo.location_id || !canAccessLocation(user, todo.location_id)) throw forbidden();
 }
 
 // Visibility: admin = all (+filter), provider = own location + all requests,
@@ -35,7 +37,12 @@ function assertCanModify(user, todo) {
 router.get('/', async (req, res) => {
   const { role, location_id: myLoc, id: myId } = req.user;
   let todos = [];
-  if (role === 'admin') {
+  const custom = role !== 'admin' && Object.keys(req.user.access?.byLocation || {}).length > 1;
+  if (custom) {
+    // Several locations: the tasks of every location where the user may see tasks, plus their own requests.
+    const f = inList('t.location_id', locationsWith(req.user, 'todos.view'));
+    todos = await db.all(`${todoSelect} WHERE (t.type = 'user' AND ${f.sql}) OR (t.type = 'request' AND t.created_by = ?) ORDER BY t.id`, ...f.params, myId);
+  } else if (role === 'admin') {
     const lid = toId(req.query.location_id);
     todos = lid
       ? await db.all(`${todoSelect} WHERE t.location_id = ? ORDER BY t.id`, lid)
@@ -61,13 +68,10 @@ router.post('/', requireWriter, async (req, res) => {
   const type = 'user';
   let lid = optionalId(req.body?.location_id, 'location');
 
-  if (role === 'provider') {
-    lid = lid || myLoc;
-    if (!lid) throw badRequest('Provider must have a location assigned to create tasks');
-    if (lid !== myLoc) throw forbidden('Cannot create tasks for another location');
-  } else if (role === 'user') {
-    lid = myLoc;
+  if (role !== 'admin') {
+    lid = lid || locationsWith(req.user, 'todos.create')[0] || myLoc;
     if (!lid) throw badRequest('No location assigned');
+    if (!canAccessLocation(req.user, lid)) throw forbidden('Cannot create tasks for another location');
   }
   if (lid && !await db.get('SELECT id FROM locations WHERE id = ?', lid)) throw badRequest('Invalid location');
 
@@ -77,7 +81,6 @@ router.post('/', requireWriter, async (req, res) => {
 });
 
 router.patch('/:id', async (req, res) => {
-  if (req.user.role === 'viewer') throw forbidden('Viewer cannot update tasks');
   const id = toId(req.params.id);
   const todo = id && await db.get('SELECT * FROM todos WHERE id = ?', id);
   if (!todo) throw notFound('Todo not found');
@@ -94,7 +97,6 @@ router.patch('/:id', async (req, res) => {
 });
 
 router.delete('/:id', async (req, res) => {
-  if (req.user.role === 'viewer') throw forbidden('Viewer cannot delete tasks');
   const id = toId(req.params.id);
   const todo = id && await db.get('SELECT * FROM todos WHERE id = ?', id);
   if (!todo) throw notFound('Todo not found');

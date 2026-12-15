@@ -30,12 +30,12 @@ router.post('/inbound-email', express.json({ limit: '1mb' }), async (req, res) =
   const ref = subject.match(/\[TK-0*(\d+)\]/i);
   if (ref) {
     const ticket = await T.getTicket(Number(ref[1]));
-    if (!ticket || !(await T.canView(user, ticket)) || user.role === 'viewer') return res.status(202).json({ ignored: 'no access' });
+    if (!ticket || !(await T.canView(user, ticket)) || T.isReadOnly(user)) return res.status(202).json({ ignored: 'no access' });
     if (!text) return res.status(202).json({ ignored: 'empty' });
     await addComment(user, ticket, text, false, []);
     return res.status(201).json({ ticket_id: ticket.id, comment: true });
   }
-  if (user.role === 'viewer' || (!T.isStaff(user) && !user.location_id)) return res.status(202).json({ ignored: 'cannot open tickets' });
+  if (T.isReadOnly(user) || (!T.isStaff(user) && !user.location_id)) return res.status(202).json({ ignored: 'cannot open tickets' });
   const id = await createTicket(user, {
     title: subject.slice(0, 200), description: text, type: 'incident', category: 'email', priority: 'medium',
     location_id: user.location_id, source: 'email',
@@ -341,7 +341,7 @@ router.get('/reports', async (req, res) => {
 
 // ---------- create ----------
 router.post('/', async (req, res) => {
-  if (req.user.role === 'viewer') throw forbidden('Viewer cannot open tickets');
+  if (T.isReadOnly(req.user)) throw forbidden('Viewer cannot open tickets');
   const id = await createTicket(req.user, req.body || {});
   res.status(201).json({ ...(await T.getTicket(id)), number: T.ticketNumber(id) });
 });
@@ -385,7 +385,7 @@ router.get('/:id', async (req, res) => {
       approve: req.user.role === 'admin' && ticket.type === 'change' && ticket.approval_status === 'pending',
       merge: staff && !ticket.merged_into_id,
       delete: req.user.role === 'admin',
-      watch: req.user.role !== 'viewer',
+      watch: !T.isReadOnly(req.user),
     },
   });
 });
@@ -573,7 +573,7 @@ router.post('/:id/rate', async (req, res) => {
 // ---------- watchers ----------
 router.post('/:id/watchers', async (req, res) => {
   const ticket = await loadVisible(req);
-  if (req.user.role === 'viewer') throw forbidden();
+  if (T.isReadOnly(req.user)) throw forbidden();
   const uid = optionalId(req.body?.user_id, 'user') || req.user.id;
   if (uid !== req.user.id && !T.isStaff(req.user)) throw forbidden('Only support staff can add other watchers');
   const u = await db.get('SELECT id, role, location_id FROM users WHERE id = ?', uid);
