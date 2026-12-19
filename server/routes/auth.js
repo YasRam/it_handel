@@ -109,7 +109,7 @@ router.post('/change-password', wrap(async (req, res) => {
   }
   const row = await db.get('SELECT password_hash FROM users WHERE id = ?', req.user.id);
   if (!(await verifyPassword(current, row.password_hash)).ok) throw badRequest('Current password is incorrect');
-  const pwError = validatePasswordStrength(next);
+  const pwError = validatePasswordStrength(next, req.user.username);
   if (pwError) throw badRequest(pwError);
   if (next === current) throw badRequest('New password must be different');
   await db.run('UPDATE users SET password_hash = ?, must_change_password = FALSE WHERE id = ?',
@@ -145,7 +145,7 @@ router.post('/reset-password', loginLimiter, wrap(async (req, res) => {
   }
   const userId = await findResetUser(token);
   if (!userId) throw badRequest('Reset link is invalid or expired');
-  const pwError = validatePasswordStrength(password);
+  const pwError = validatePasswordStrength(password, (await db.get('SELECT username FROM users WHERE id = ?', userId))?.username);
   if (pwError) throw badRequest(pwError);
   const hash = await hashPasswordAsync(password);
   await db.tx(async () => {

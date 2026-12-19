@@ -107,26 +107,6 @@ export async function requestDecommissioning(deviceId, data) {
   return parseJsonResponse(res);
 }
 
-export async function fetchDecommissionRequests() {
-  const res = await fetchWithAuth(`${API_URL}/decommission-requests`);
-  if (!res.ok) {
-    const err = await parseJsonResponse(res).catch(() => ({}));
-    throw new Error(err?.error || `Failed to fetch requests (${res.status})`);
-  }
-  return parseJsonResponse(res);
-}
-
-export async function approveDecommissionRequest(id) {
-  const res = await fetchWithAuth(`${API_URL}/decommission-requests/${id}/approve`, {
-    method: 'POST',
-  });
-  if (!res.ok) {
-    const err = await parseJsonResponse(res).catch(() => ({}));
-    throw new Error(err?.error || 'Failed to approve');
-  }
-  return parseJsonResponse(res);
-}
-
 export async function fetchDecommissionedDevices(locationId) {
   const url = locationId ? `${API_URL}/decommissioned-devices?location_id=${locationId}` : `${API_URL}/decommissioned-devices`;
   const res = await fetchWithAuth(url);
@@ -134,10 +114,3 @@ export async function fetchDecommissionedDevices(locationId) {
   return parseJsonResponse(res);
 }
 
-export async function rejectDecommissionRequest(id) {
-  const res = await fetchWithAuth(`${API_URL}/decommission-requests/${id}/reject`, {
-    method: 'POST',
-  });
-  if (!res.ok) await throwApiError(res, 'Failed to reject');
-  return parseJsonResponse(res);
-}

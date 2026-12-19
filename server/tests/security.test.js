@@ -151,9 +151,9 @@ describe('Decommissioning across locations', () => {
     await addRequest(await addDevice(placeId), userId);
     const ownReq = await addRequest(await addDevice(await mainPlace()), userId);
     const provider = await login('provider', 'provider123');
-    const res = await provider.get('/api/decommission-requests');
+    const res = await provider.get('/api/requests');
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(res.body.map((r) => r.id), [ownReq]);
+    assert.deepStrictEqual(res.body.filter((r) => r.kind === 'decommission').map((r) => r.id), [ownReq]);
   });
 
   it('a provider cannot approve a request from another location', async () => {
@@ -162,7 +162,7 @@ describe('Decommissioning across locations', () => {
     const userId = (await db.get("SELECT id FROM users WHERE username = 'user'")).id;
     const reqId = await addRequest(deviceId, userId);
     const provider = await login('provider', 'provider123');
-    const res = await provider.post(`/api/decommission-requests/${reqId}/approve`);
+    const res = await provider.post(`/api/requests/decommission/${reqId}/approve`);
     assert.strictEqual(res.status, 403);
     assert.ok(await db.get('SELECT id FROM devices WHERE id = ?', deviceId), 'device must still exist');
   });
@@ -172,7 +172,7 @@ describe('Decommissioning across locations', () => {
     const userId = (await db.get("SELECT id FROM users WHERE username = 'user'")).id;
     const reqId = await addRequest(deviceId, userId);
     const provider = await login('provider', 'provider123');
-    const res = await provider.post(`/api/decommission-requests/${reqId}/reject`);
+    const res = await provider.post(`/api/requests/decommission/${reqId}/reject`);
     assert.strictEqual(res.status, 200);
     assert.strictEqual((await db.get('SELECT status FROM decommission_requests WHERE id = ?', reqId)).status, 'rejected');
     assert.ok(await db.get('SELECT id FROM devices WHERE id = ?', deviceId));
@@ -183,7 +183,7 @@ describe('Decommissioning across locations', () => {
     const userId = (await db.get("SELECT id FROM users WHERE username = 'user'")).id;
     const reqId = await addRequest(deviceId, userId);
     const provider = await login('provider', 'provider123');
-    assert.strictEqual((await provider.post(`/api/decommission-requests/${reqId}/approve`)).status, 200);
+    assert.strictEqual((await provider.post(`/api/requests/decommission/${reqId}/approve`)).status, 200);
     assert.strictEqual(await db.get('SELECT id FROM devices WHERE id = ?', deviceId), undefined);
     assert.strictEqual((await db.get('SELECT COUNT(*) AS c FROM decommissioned_devices WHERE original_device_id = ?', deviceId)).c, 1);
     assert.strictEqual((await db.get('SELECT status FROM decommission_requests WHERE id = ?', reqId)).status, 'approved');
@@ -238,5 +238,29 @@ describe('Hardening', () => {
     const admin = await login('admin', 'admin123');
     const res = await admin.get('/api/activity?limit=999999');
     assert.strictEqual(res.status, 200);
+  });
+});
+
+describe('Hardening (review)', () => {
+  it('refuses changes sent from another site', async () => {
+    const res = await request(app).post('/api/login').set('Origin', 'https://evil.example').send({ username: 'admin', password: 'admin123' });
+    assert.strictEqual(res.status, 403);
+    const res2 = await request(app).post('/api/login').set('Sec-Fetch-Site', 'cross-site').send({ username: 'admin', password: 'admin123' });
+    assert.strictEqual(res2.status, 403);
+  });
+
+  it('refuses passwords that contain the username or repeat one character', async () => {
+    const agent = request.agent(app);
+    await agent.post('/api/login').send({ username: 'admin', password: 'admin123' });
+    const a = await agent.post('/api/users').send({ username: 'karim', password: 'karim2026!', role: 'user' });
+    assert.strictEqual(a.status, 400);
+    const b = await agent.post('/api/users').send({ username: 'karim', password: 'aaaaaaaaaa', role: 'user' });
+    assert.strictEqual(b.status, 400);
+  });
+
+  it('only people who may make requests get the list of all places', async () => {
+    const agent = request.agent(app);
+    await agent.post('/api/login').send({ username: 'viewer', password: 'viewer123' });
+    assert.strictEqual((await agent.get('/api/requests/targets')).status, 403);
   });
 });

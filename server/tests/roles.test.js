@@ -16,7 +16,6 @@ const assert = require('node:assert');
 const request = require('supertest');
 const app = require('../app');
 const db = require('../db');
-const { hashPassword } = require('../db');
 
 // ============ TEST HELPERS (factories / auth) ============
 
@@ -47,19 +46,6 @@ async function createSecondLocation() {
   const loc = await db.get('SELECT id FROM locations WHERE name = ?', 'Branch Office');
   await db.run('INSERT INTO places (location_id, name) VALUES (?, ?)', loc.id, 'Room B');
   return loc.id;
-}
-
-/** Creates a user in a different location for cross-location tests */
-async function createUserInLocation(username, role, locationId) {
-  const pw = hashPassword('test123');
-  try {
-    await db.run(
-      'INSERT INTO users (username, password_hash, role, location_id) VALUES (?, ?, ?, ?)'
-    , username, pw, role, locationId);
-  } catch {
-    // User may already exist
-  }
-  return await db.get('SELECT id, username, role, location_id FROM users WHERE username = ?', username);
 }
 
 /** Cleans test data while preserving seed users, locations, places */
@@ -148,9 +134,9 @@ describe('Admin Role', () => {
     `, deviceId, user.id, 'Worn', 'Obsolete', 'pending');
     const reqId = (await db.get('SELECT id FROM decommission_requests WHERE device_id = ?', deviceId)).id;
 
-    const res = await agent.post(`/api/decommission-requests/${reqId}/approve`);
+    const res = await agent.post(`/api/requests/decommission/${reqId}/approve`);
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.body.request.status, 'approved');
+    assert.strictEqual((await db.get('SELECT status FROM decommission_requests WHERE id = ?', reqId)).status, 'approved');
 
     const dev = await db.get('SELECT * FROM devices WHERE id = ?', deviceId);
     assert.strictEqual(dev, undefined, 'Device should be moved to decommissioned');
@@ -232,7 +218,7 @@ describe('Provider Role', () => {
     `, devIns, user.id, 'Worn', 'Obsolete', 'pending');
     const reqId = (await db.get('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1')).id;
 
-    const res = await agent.post(`/api/decommission-requests/${reqId}/approve`);
+    const res = await agent.post(`/api/requests/decommission/${reqId}/approve`);
     assert.strictEqual(res.status, 200);
   });
 
@@ -396,7 +382,7 @@ describe('User Role', () => {
       VALUES (?, ?, ?, ?)
     `, 1, 2, 'X', 'pending');
     const reqId = (await db.get('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1')).id;
-    const res = await agent.post(`/api/decommission-requests/${reqId}/approve`);
+    const res = await agent.post(`/api/requests/decommission/${reqId}/approve`);
     assert.strictEqual(res.status, 403);
     assert.strictEqual(res.body.error, 'Insufficient permissions');
   });
@@ -573,7 +559,7 @@ describe('Cross-location access and URL manipulation', () => {
     `, devIns, user.id, 'Worn', 'pending');
     const reqId = (await db.get('SELECT id FROM decommission_requests ORDER BY id DESC LIMIT 1')).id;
 
-    const approveRes = await agent.post(`/api/decommission-requests/${reqId}/approve`);
+    const approveRes = await agent.post(`/api/requests/decommission/${reqId}/approve`);
     assert.strictEqual(approveRes.status, 200);
 
     const reqAfter = await db.get('SELECT status FROM decommission_requests WHERE id = ?', reqId);

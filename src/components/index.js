@@ -1,19 +1,9 @@
+// Components the main app shell imports directly. Larger sections are loaded on demand in App.js.
 export { default as TodoForm } from './TodoForm';
-export { default as TodoItem } from './TodoItem';
-export { default as TodoColumn } from './TodoColumn';
 export { default as TodoBoard } from './TodoBoard';
 export { default as ErrorAlert } from './ErrorAlert';
 export { default as LoadingState } from './LoadingState';
 export { default as DeviceManager } from './DeviceManager';
-export { default as DeviceFilter } from './DeviceFilter';
-export { default as DeviceExcelActions } from './DeviceExcelActions';
-export { default as DecommissioningForm } from './DecommissioningForm';
-export { default as DeviceTypesManager } from './DeviceTypesManager';
 export { default as Login } from './Login';
 export { default as ChangePassword } from './ChangePassword';
-export { default as DecommissionedDevicesList } from './DecommissionedDevicesList';
-export { default as RequestsPage } from './RequestsPage';
-export { default as UsersManager } from './UsersManager';
-export { default as LocationsManager } from './LocationsManager';
-export { default as ActivityLog } from './ActivityLog';
 export { default as Toast } from './Toast';

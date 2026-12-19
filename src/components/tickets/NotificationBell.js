@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
+import './Tickets.css'; // the bell's styles (the rest of the helpdesk loads on demand)
 import { listNotifications, markNotificationsRead } from '../../api/ticketApi';
 import { formatDateTime } from './ticketUtils';
 

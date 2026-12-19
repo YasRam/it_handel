@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
+const { IMAGE_MIME, sniffImage } = require('../lib/images');
 const multer = require('multer');
 const db = require('../db');
 const config = require('../config');
@@ -504,14 +505,7 @@ router.post('/:id/comments', acceptFiles, async (req, res) => {
   res.status(201).json(comment);
 });
 
-/** Image types shown inline; everything else downloads, so an uploaded file can never run as a page. */
-function sniffImage(buf) {
-  if (buf.length > 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
-  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
-  if (buf.length > 6 && /^GIF8[79]a/.test(buf.toString('ascii', 0, 6))) return 'image/gif';
-  return null;
-}
+// Image types are shown inline; everything else downloads, so an uploaded file can never run as a page.
 
 router.get('/:id/attachments/:aid', async (req, res) => {
   const ticket = await loadVisible(req);
@@ -520,7 +514,8 @@ router.get('/:id/attachments/:aid', async (req, res) => {
   if (!att || (att.internal && !T.isStaff(req.user))) throw notFound('Attachment not found');
   const buf = await storage.get(att.file_name);
   if (!buf) throw notFound('Attachment not found');
-  const image = sniffImage(buf);
+  const kind = sniffImage(buf);
+  const image = kind ? IMAGE_MIME[kind] : null;
   const safeName = att.original_name.replace(/[^\w.\- ]+/g, '_');
   res.set('Cache-Control', 'private, max-age=3600');
   res.set('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");

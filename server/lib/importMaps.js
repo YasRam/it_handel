@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const { imageSize } = require('image-size');
 const config = require('../config');
 const db = require('../db');
+const { IMAGE_MIME, sniffImage } = require('./images');
 const storage = require('./storage');
 const { badRequest } = require('./http');
 
@@ -16,14 +17,6 @@ const TYPE_NAMES = {
 };
 const LIMITS = { maps: 200, devices: 20000 };
 const IMAGE_EXT = { png: '.png', jpg: '.jpg', webp: '.webp' };
-const IMAGE_MIME = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
-
-function sniffImage(buf) {
-  if (buf.length > 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
-  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'webp';
-  return null;
-}
 
 const text = (v, label, max) => {
   const s = String(v ?? '').trim();
@@ -80,7 +73,8 @@ async function importMaps(rawData, readImage, { userId = null } = {}) {
   maps.forEach((m) => {
     const buf = readImage(m.img);
     if (!buf) throw badRequest(`Image not found in package: ${m.img}`);
-    const kind = sniffImage(buf);
+    const sniffedKind = sniffImage(buf);
+    const kind = sniffedKind === 'gif' ? null : sniffedKind; // maps: PNG, JPEG or WebP
     if (!kind) throw badRequest(`Not a PNG, JPEG or WebP image: ${m.img}`);
     if (buf.length > config.maxMapImageBytes) throw badRequest(`Image too large: ${m.img}`);
     const { width, height } = imageSize(buf);

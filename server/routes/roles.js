@@ -3,7 +3,7 @@ const db = require('../db');
 const { badRequest, notFound, toId, cleanText } = require('../lib/http');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { logActivity } = require('../lib/activity');
-const { SCREENS, readPermissions } = require('../lib/permissions');
+const { SCREENS, BASE_RANK, readPermissions } = require('../lib/permissions');
 
 // Roles: named sets of permissions that admins give to users per location.
 const router = express.Router();
@@ -68,8 +68,7 @@ async function syncUser(userId) {
   if (!u || u.role === 'admin') return;
   const rows = await db.all('SELECT ul.location_id, r.base FROM user_locations ul JOIN roles r ON ul.role_id = r.id WHERE ul.user_id = ? ORDER BY ul.location_id', userId);
   if (!rows.length) return;
-  const rank = { viewer: 1, user: 2, provider: 3 };
-  const base = rows.reduce((best, r) => (rank[r.base] > rank[best] ? r.base : best), 'viewer');
+  const base = rows.reduce((best, r) => (BASE_RANK[r.base] > BASE_RANK[best] ? r.base : best), 'viewer');
   const home = rows.some((r) => r.location_id === u.location_id) ? u.location_id : rows[0].location_id;
   await db.run('UPDATE users SET role = ?, location_id = ? WHERE id = ?', base, home, userId);
 }
