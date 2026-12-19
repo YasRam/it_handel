@@ -75,6 +75,7 @@ router.get('/', async (req, res) => {
 
 /** Every location and place, by name: a transfer can go anywhere, even where the user cannot see devices. */
 router.get('/targets', async (req, res) => {
+  if (!can(req.user, 'requests.create')) throw forbidden();
   const places = await db.all('SELECT p.id, p.name, p.location_id, l.name AS location_name FROM places p JOIN locations l ON p.location_id = l.id ORDER BY l.name, p.name');
   res.json(places);
 });

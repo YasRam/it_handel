@@ -570,6 +570,33 @@ const DEVICE_TYPES = [
 ];
 const iconName = (name) => name.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+/**
+ * Supabase also publishes every table through its own web API (PostgREST) to anyone holding the
+ * project's public key. The app never uses that API: only this server talks to the database (as the
+ * tables' owner, which row-level security does not limit). So: turn on row-level security with no
+ * policies on every table, and take all rights away from Supabase's public roles. Runs at every start
+ * so tables added later are covered too; does nothing harmful on plain Postgres or PGlite.
+ */
+async function lockPublicApi(instance) {
+  await instance.exec(`
+    DO $$
+    DECLARE r record;
+    BEGIN
+      FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', r.tablename);
+      END LOOP;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+        REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;
+      END IF;
+    END $$;
+  `);
+}
+
 /** Built-in roles (provider, user, viewer, requester) exist in every database. */
 async function ensureBuiltInRolesOn(instance) {
   const { BUILT_IN } = require('./lib/permissions'); // eslint-disable-line global-require
@@ -608,16 +635,6 @@ async function migrateUnlocked(db, upTo) {
   }
 }
 
-// Admin test account handed to the owner once (password shared privately, only its bcrypt hash is here).
-// It must change the password at first login. Created once: deleting it later does not bring it back.
-const TESTER_HASH = '$2b$12$jFCdIdq6ZCjDV7YeqOFKCOAR8t/MQSEmscmD9c4JgkyE9mI.00saS';
-async function createTesterOnce(db) {
-  if (await db.get("SELECT name FROM app_flags WHERE name = 'tester-account'")) return;
-  await db.run(`INSERT INTO users (username, password_hash, role, full_name, must_change_password)
-                VALUES ('tester', ?, 'admin', 'Test account', TRUE) ON CONFLICT (username) DO NOTHING`, TESTER_HASH);
-  await db.run("INSERT INTO app_flags (name) VALUES ('tester-account')");
-}
-
 async function seed(db) {
   await db.tx(async () => {
     for (const [name, category] of DEVICE_TYPES) {
@@ -631,7 +648,6 @@ async function seed(db) {
       await db.run('INSERT INTO places (location_id, name) VALUES (?, ?)', lid, 'Floor 1');
     }
     const hasUsers = (await db.get('SELECT COUNT(*) AS c FROM users')).c > 0;
-    if (config.isProduction) await createTesterOnce(db);
     if (hasUsers) return;
     const main = await db.get('SELECT id FROM locations WHERE name = ?', 'Main Office');
     const addUser = (u, p, r, l) => db.run(
@@ -679,6 +695,7 @@ const start = async () => {
     await instance.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   }
   await runMigrations(instance);
+  await lockPublicApi(instance);
   await ensureBuiltInRolesOn(instance);
   await seed(instance);
   await warnAboutDemoPasswords(instance);

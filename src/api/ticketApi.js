@@ -1,23 +1,5 @@
 import { API_URL } from '../constants';
-import fetchWithAuth from './fetchWithAuth';
-
-/** Calls the API and returns JSON; throws the server's error message on failure. */
-async function call(path, { method = 'GET', body, form } = {}) {
-  const opts = { method };
-  if (form) opts.body = form;
-  else if (body !== undefined) {
-    opts.headers = { 'Content-Type': 'application/json' };
-    opts.body = JSON.stringify(body);
-  }
-  const res = await fetchWithAuth(`${API_URL}${path}`, opts);
-  if (res.status === 204) return null;
-  let data = null;
-  try { data = await res.json(); } catch { /* empty */ }
-  // 413 comes from the host itself (e.g. Vercel's 4.5 MB body limit), before the API can answer.
-  if (res.status === 413) throw new Error('File is too large');
-  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
-  return data;
-}
+import { apiCall as call } from './fetchWithAuth';
 
 const qs = (params) => {
   const p = new URLSearchParams();

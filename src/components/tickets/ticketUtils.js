@@ -28,7 +28,7 @@ export function shortDuration(minutes, t) {
  * SLA state of a ticket for the UI: which target is running (first response, then resolve),
  * how long is left or how late it is, or "paused" while waiting.
  */
-export function slaState(ticket, now = Date.now()) {
+function slaState(ticket, now = Date.now()) {
   if (!OPEN_STATUSES.includes(ticket.status)) {
     if (ticket.resolved_at && ticket.due_resolve_at) {
       return { kind: new Date(ticket.resolved_at) <= new Date(ticket.due_resolve_at) ? 'met' : 'missed' };

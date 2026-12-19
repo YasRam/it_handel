@@ -1,21 +1,6 @@
 import { API_URL } from '../constants';
-import fetchWithAuth, { parseJsonResponse } from './fetchWithAuth';
+import fetchWithAuth, { apiCall as call } from './fetchWithAuth';
 
-async function call(url, { method = 'GET', body, form, fallback = 'Request failed' } = {}) {
-  const options = { method };
-  if (form) options.body = form;
-  else if (body !== undefined) {
-    options.headers = { 'Content-Type': 'application/json' };
-    options.body = JSON.stringify(body);
-  }
-  const res = await fetchWithAuth(`${API_URL}${url}`, options);
-  if (res.status === 413) throw new Error('File is too large'); // host body limit (e.g. Vercel 4.5 MB)
-  if (!res.ok) {
-    const err = await parseJsonResponse(res).catch(() => null);
-    throw new Error(err?.error || fallback);
-  }
-  return res.status === 204 ? null : parseJsonResponse(res);
-}
 
 export const fetchMaps = () => call('/maps', { fallback: 'Failed to load maps' });
 export const fetchMap = (id) => call(`/maps/${id}`, { fallback: 'Failed to load map' });
