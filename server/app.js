@@ -53,6 +53,19 @@ app.use(cors({
   origin: (origin, cb) => cb(null, !origin || config.allowedOrigins.includes(origin)),
   credentials: true,
 }));
+// Requests that change data must come from this site or a listed origin (defence against cross-site
+// request forgery on top of the SameSite cookie). Browsers send Origin / Sec-Fetch-Site on such requests.
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const origin = req.get('origin');
+  const crossSite = req.get('sec-fetch-site') === 'cross-site';
+  let sameHost = false;
+  try { sameHost = !!origin && new URL(origin).host === req.get('host'); } catch { sameHost = false; }
+  if ((origin && !sameHost && !config.allowedOrigins.includes(origin)) || (crossSite && !origin)) {
+    return res.status(403).json({ error: 'Cross-site request blocked' });
+  }
+  return next();
+});
 app.use(express.json({ limit: '2mb' }));
 
 function buildSessionStore() {

@@ -1,5 +1,5 @@
 import { API_URL } from '../constants';
-import fetchWithAuth from './fetchWithAuth';
+import fetchWithAuth, { apiCall } from './fetchWithAuth';
 
 export async function fetchUsers(locationId) {
   const url = locationId ? `${API_URL}/users?location_id=${locationId}` : `${API_URL}/users`;
@@ -42,21 +42,8 @@ export async function deleteUser(id) {
   }
 }
 
-async function sendJson(path, method, body, fallback) {
-  const res = await fetchWithAuth(`${API_URL}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || fallback);
-  }
-  return res.status === 204 ? null : res.json();
-}
-
 /** { roles: [...], screens: { screen: [actions] } } */
-export const fetchRoles = () => sendJson('/roles', 'GET', undefined, 'Failed to load roles');
-export const createRole = (role) => sendJson('/roles', 'POST', role, 'Failed to add role');
-export const updateRole = (id, role) => sendJson(`/roles/${id}`, 'PUT', role, 'Failed to save role');
-export const deleteRole = (id) => sendJson(`/roles/${id}`, 'DELETE', undefined, 'Failed to delete role');
+export const fetchRoles = () => apiCall('/roles', { fallback: 'Failed to load roles' });
+export const createRole = (role) => apiCall('/roles', { method: 'POST', body: role, fallback: 'Failed to add role' });
+export const updateRole = (id, role) => apiCall(`/roles/${id}`, { method: 'PUT', body: role, fallback: 'Failed to save role' });
+export const deleteRole = (id) => apiCall(`/roles/${id}`, { method: 'DELETE', fallback: 'Failed to delete role' });

@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { TodoForm, TodoBoard, ErrorAlert, LoadingState, DeviceManager, DeviceTypesManager, Login, ChangePassword, DecommissionedDevicesList, RequestsPage, UsersManager, LocationsManager, ActivityLog, Toast } from './components';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
+import { TodoForm, TodoBoard, ErrorAlert, LoadingState, DeviceManager, Login, ChangePassword, Toast } from './components';
 import { useAuth } from './context/AuthContext';
 import { useI18n } from './i18n';
 import LanguageSwitcher from './components/LanguageSwitcher';
-import FloorMaps from './components/floorMaps/FloorMaps';
-import Tickets from './components/tickets/Tickets';
+
 import NotificationBell from './components/tickets/NotificationBell';
 import NavIcon from './components/NavIcon';
 import { pushSupported, pushEnabled, enablePush, disablePush } from './push';
@@ -14,8 +13,18 @@ import { fetchLocations } from './api/locationApi';
 import { STATUS } from './constants';
 import './App.css';
 
+// Sections other than tasks and devices load only when opened, so the first page loads faster.
+const FloorMaps = lazy(() => import('./components/floorMaps/FloorMaps'));
+const Tickets = lazy(() => import('./components/tickets/Tickets'));
+const DeviceTypesManager = lazy(() => import('./components/DeviceTypesManager'));
+const DecommissionedDevicesList = lazy(() => import('./components/DecommissionedDevicesList'));
+const RequestsPage = lazy(() => import('./components/RequestsPage'));
+const UsersManager = lazy(() => import('./components/UsersManager'));
+const LocationsManager = lazy(() => import('./components/LocationsManager'));
+const ActivityLog = lazy(() => import('./components/ActivityLog'));
+
 function App() {
-  const { user, loading: authLoading, login, logout, setUser, isAdmin, isProvider, isViewer, can } = useAuth();
+  const { user, loading: authLoading, login, logout, setUser, isAdmin, isProvider, can } = useAuth();
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -310,6 +319,7 @@ function App() {
           />
         )}
 
+        <Suspense fallback={<LoadingState />}>
         {activeTab === 'todos' && (
           <>
             <p className="todo-hint">
@@ -329,7 +339,7 @@ function App() {
                 </label>
               </div>
             )}
-            {!isViewer && (
+            {can('todos.create') && (
               <TodoForm
                 value={inputValue}
                 onChange={setInputValue}
@@ -348,13 +358,13 @@ function App() {
               onDragEnd={handleDragEnd}
               isAdmin={isAdmin}
               isProvider={isProvider}
-              isViewer={isViewer}
+              isViewer={!can('todos.edit')}
             />
           </>
         )}
 
         {activeTab === 'devices' && (
-          <DeviceManager onError={setError} isAdmin={isAdmin} readOnly={isViewer} />
+          <DeviceManager onError={setError} isAdmin={isAdmin} readOnly={!can('devices.create') && !can('devices.edit')} />
         )}
 
         {activeTab === 'maps' && (
@@ -405,6 +415,7 @@ function App() {
             <UsersManager onError={setError} />
           </div>
         )}
+        </Suspense>
       </div>
       </div>
       <Toast

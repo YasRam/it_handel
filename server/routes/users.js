@@ -122,7 +122,7 @@ router.post('/', wrap(async (req, res) => {
   const name = parseUsername(username);
   const mail = await parseEmail(email);
   if (!password || !String(password).trim()) throw badRequest('Password is required');
-  const pwError = validatePasswordStrength(password);
+  const pwError = validatePasswordStrength(password, name);
   if (pwError) throw badRequest(pwError);
   const r = parseRole(role) || 'user';
   const lid = optionalId(location_id, 'location');
@@ -186,7 +186,7 @@ router.patch('/:id', wrap(async (req, res) => {
     values.push(name);
   }
   if (password !== undefined && String(password).trim()) {
-    const pwError = validatePasswordStrength(password);
+    const pwError = validatePasswordStrength(password, (typeof username === 'string' && username.trim()) || existing.username);
     if (pwError) throw badRequest(pwError);
     updates.push('password_hash = ?');
     values.push(await hashPasswordAsync(password));

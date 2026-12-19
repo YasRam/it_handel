@@ -31,12 +31,15 @@ async function verifyPassword(password, storedHash) {
 }
 
 /** Returns an error message, or null if the password is acceptable. */
-function validatePasswordStrength(password) {
+function validatePasswordStrength(password, username) {
   const pw = String(password || '');
   if (pw.length < config.passwordMinLength) {
     return `Password must be at least ${config.passwordMinLength} characters`;
   }
   if (pw.length > 128) return 'Password is too long';
+  // Easy to guess: the username itself, or one character repeated.
+  if (username && pw.toLowerCase().includes(String(username).toLowerCase())) return 'Password must not contain the username';
+  if (/^(.)\1+$/.test(pw)) return 'Password is too easy to guess';
   return null;
 }
 

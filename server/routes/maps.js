@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
+const { IMAGE_MIME, sniffImage } = require('../lib/images');
 const multer = require('multer');
 const { imageSize } = require('image-size');
 const db = require('../db');
@@ -27,19 +28,14 @@ const upload = multer({
   limits: { fileSize: config.maxMapImageBytes, files: 1, fields: 10 },
 });
 
-/** Detects the real image type from its first bytes; the client-sent MIME type is not trusted. */
-function sniffImage(buf) {
-  if (buf.length > 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
-  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'webp';
-  return null;
-}
-
-const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+// Floor maps: PNG, JPEG or WebP drawings.
+const MAP_IMAGE_KINDS = ['png', 'jpg', 'webp'];
+const IMAGE_TYPES = IMAGE_MIME;
 
 async function saveImage(file) {
   if (!file) throw badRequest('Map image is required');
-  const ext = sniffImage(file.buffer);
+  const sniffed = sniffImage(file.buffer);
+  const ext = MAP_IMAGE_KINDS.includes(sniffed) ? sniffed : null;
   if (!ext) throw badRequest('Map image must be a PNG, JPEG or WebP file');
   let size;
   try {

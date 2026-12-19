@@ -1,4 +1,5 @@
 import { API_URL } from '../constants';
+import { apiCall } from './fetchWithAuth';
 
 const fetchOptions = { credentials: 'include' };
 
@@ -39,21 +40,9 @@ export async function getMe() {
   return data;
 }
 
-async function postJson(path, body) {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...fetchOptions,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Request failed');
-  return data;
-}
-
 export const changePassword = (currentPassword, newPassword) =>
-  postJson('/change-password', { current_password: currentPassword, new_password: newPassword });
+  apiCall('/change-password', { method: 'POST', body: { current_password: currentPassword, new_password: newPassword } });
 
-export const forgotPassword = (identifier) => postJson('/forgot-password', { identifier });
+export const forgotPassword = (identifier) => apiCall('/forgot-password', { method: 'POST', body: { identifier } });
 
-export const resetPassword = (token, password) => postJson('/reset-password', { token, password });
+export const resetPassword = (token, password) => apiCall('/reset-password', { method: 'POST', body: { token, password } });
